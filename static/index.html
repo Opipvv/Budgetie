@@ -39,6 +39,10 @@
       </div>
       <div id="chartEmpty" class="empty" hidden>A&uacute;n no hay gastos este mes.</div>
       <div id="categoryList" class="category-list"></div>
+      <h3 class="panel-title section-subtitle">Presupuesto</h3>
+      <div id="budgetEmpty" class="empty" hidden>Sin presupuestos definidos este mes.</div>
+      <div id="budgetList" class="budget-list"></div>
+      <button type="button" id="editBudgets" class="btn btn--ghost budget-edit">Definir presupuestos</button>
     </section>
 
     <section id="panel-recurrentes" class="tab-panel hidden" aria-labelledby="tab-recurrentes">
@@ -120,6 +124,10 @@
         <div class="stat-card"><span class="stat-label">Cr&eacute;dito</span><span class="stat-figure" id="statCredit">$0 CLP</span></div>
       </div>
       <p id="monthComparison" class="comparison" hidden></p>
+      <h3 class="panel-title section-subtitle">Últimos 6 meses</h3>
+      <div class="trend-wrap">
+        <canvas id="trendChart" width="640" height="180" role="img" aria-label="Gasto de los últimos 6 meses"></canvas>
+      </div>
       <div class="export-bar" role="group" aria-label="Exportar a Excel">
         <span class="export-label">Exportar Excel (.xlsx)</span>
         <div class="export-actions">
@@ -171,6 +179,10 @@
   <dialog id="editDialog" class="modal"><form id="editForm" method="dialog" novalidate>
     <div class="modal-header"><h2 id="editTitle">Editar</h2><button type="button" class="btn btn--delete" data-close-modal>&times;</button></div>
     <div id="editFields"></div><div class="modal-actions"><button type="button" class="btn btn--ghost" data-close-modal>Cancelar</button><button type="submit" class="btn btn--primary">Guardar cambios</button></div>
+  </form></dialog>
+  <dialog id="budgetDialog" class="modal"><form id="budgetForm" method="dialog" novalidate>
+    <div class="modal-header"><h2>Presupuesto del mes</h2><button type="button" class="btn btn--delete" data-close-modal>&times;</button></div>
+    <div id="budgetFields"></div><div class="modal-actions"><button type="button" class="btn btn--ghost" data-close-modal>Cancelar</button><button type="submit" class="btn btn--primary">Guardar</button></div>
   </form></dialog>
   <dialog id="categoryDialog" class="modal"><div class="modal-header"><h2>Gestionar categor&iacute;as</h2><button type="button" class="btn btn--delete" data-close-modal>&times;</button></div>
     <form id="categoryForm" class="inline-form"><input id="newCategory" placeholder="Nueva categor&iacute;a"><button class="btn btn--primary" type="submit">Agregar</button></form><ul id="categoryManager" class="category-manager"></ul>

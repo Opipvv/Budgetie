@@ -99,6 +99,23 @@ def init_db():
             "ON recurring_payments(recurring_id, month)"
         )
 
+        # Presupuesto mensual por categoria
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS budgets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category TEXT NOT NULL,
+                month TEXT NOT NULL,
+                amount INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_budgets_unique "
+            "ON budgets(category, month)"
+        )
+
         # Migraciones para bases creadas antes de estas funciones.
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(expenses)").fetchall()]
         if "payment_method" not in cols:
@@ -593,6 +610,7 @@ def category_detail(category_id):
                 conn.execute("UPDATE categories SET name=? WHERE id=?", (name, category_id))
                 conn.execute("UPDATE expenses SET category=? WHERE category=?", (name, row["name"]))
                 conn.execute("UPDATE recurring_expenses SET category=? WHERE category=?", (name, row["name"]))
+                conn.execute("UPDATE budgets SET category=? WHERE category=?", (name, row["name"]))
             except sqlite3.IntegrityError:
                 return jsonify({"error": "la categoria ya existe"}), 409
             return jsonify(dict(conn.execute("SELECT * FROM categories WHERE id=?", (category_id,)).fetchone()))
@@ -600,8 +618,113 @@ def category_detail(category_id):
         in_use = conn.execute("SELECT 1 FROM expenses WHERE category=? UNION SELECT 1 FROM recurring_expenses WHERE category=?", (row["name"], row["name"])).fetchone()
         if count <= 1 or in_use:
             return jsonify({"error": "no se puede eliminar una categoria en uso o la ultima categoria"}), 409
+        conn.execute("DELETE FROM budgets WHERE category=?", (row["name"],))
         conn.execute("DELETE FROM categories WHERE id=?", (category_id,))
     return "", 204
+
+
+# --- Presupuesto mensual por categoria ---
+
+def _parse_month(month):
+    try:
+        datetime.strptime(month, "%Y-%m")
+    except (TypeError, ValueError):
+        return None
+    return month
+
+
+@app.route("/api/budgets", methods=["GET", "PUT", "OPTIONS"], strict_slashes=False)
+def budgets():
+    if request.method == "GET":
+        month = _parse_month(request.args.get("month") or datetime.now().strftime("%Y-%m"))
+        if not month:
+            return jsonify({"error": "mes invalido"}), 400
+        with db_session() as conn:
+            rows = conn.execute(
+                "SELECT category, amount FROM budgets WHERE month=? ORDER BY category COLLATE NOCASE",
+                (month,),
+            ).fetchall()
+            spent_rows = conn.execute(
+                "SELECT category, SUM(amount) AS total FROM expenses WHERE date LIKE ? GROUP BY category",
+                (month + "-%",),
+            ).fetchall()
+        spent = {r["category"]: r["total"] for r in spent_rows}
+        items = []
+        for r in rows:
+            used = spent.get(r["category"], 0)
+            amount = r["amount"]
+            items.append({
+                "category": r["category"],
+                "amount": amount,
+                "spent": used,
+                "remaining": amount - used,
+                "pct": (used / amount) if amount else 0,
+            })
+        return jsonify({"month": month, "items": items})
+
+    data = request.get_json(force=True, silent=True) or {}
+    month = _parse_month(data.get("month") or datetime.now().strftime("%Y-%m"))
+    if not month:
+        return jsonify({"error": "mes invalido"}), 400
+    items = data.get("items")
+    if not isinstance(items, list):
+        return jsonify({"error": "items requerido"}), 400
+    parsed = []
+    for item in items:
+        category = (item.get("category") or "").strip()
+        if not category:
+            return jsonify({"error": "categoria requerida"}), 400
+        try:
+            amount = int(item.get("amount") or 0)
+        except (TypeError, ValueError):
+            return jsonify({"error": "monto invalido"}), 400
+        if amount < 0:
+            return jsonify({"error": "monto debe ser mayor o igual a 0"}), 400
+        parsed.append((category, amount))
+    now = datetime.now().isoformat()
+    with db_session() as conn:
+        for category, amount in parsed:
+            if amount == 0:
+                conn.execute("DELETE FROM budgets WHERE category=? AND month=?", (category, month))
+            else:
+                conn.execute(
+                    "INSERT INTO budgets (category, month, amount, created_at) VALUES (?, ?, ?, ?) "
+                    "ON CONFLICT(category, month) DO UPDATE SET amount=excluded.amount",
+                    (category, month, amount, now),
+                )
+    return jsonify({"month": month, "saved": len(parsed)})
+
+
+@app.route("/api/trend", methods=["GET", "OPTIONS"], strict_slashes=False)
+def trend():
+    month = _parse_month(request.args.get("month") or datetime.now().strftime("%Y-%m"))
+    if not month:
+        return jsonify({"error": "mes invalido"}), 400
+    try:
+        count = int(request.args.get("months", 6))
+    except (TypeError, ValueError):
+        return jsonify({"error": "cantidad de meses invalida"}), 400
+    count = max(1, min(count, 24))
+
+    dt = datetime.strptime(month, "%Y-%m")
+    keys = []
+    for offset in range(count - 1, -1, -1):
+        m = dt.month - offset
+        y = dt.year
+        while m <= 0:
+            m += 12
+            y -= 1
+        keys.append(f"{y:04d}-{m:02d}")
+
+    with db_session() as conn:
+        rows = conn.execute(
+            "SELECT substr(date, 1, 7) AS month, SUM(amount) AS total FROM expenses "
+            "WHERE date >= ? AND date <= ? GROUP BY month",
+            (keys[0] + "-01", keys[-1] + "-31"),
+        ).fetchall()
+    totals = {r["month"]: r["total"] for r in rows}
+    months = [{"month": k, "total": totals.get(k, 0)} for k in keys]
+    return jsonify({"months": months, "max": max([m["total"] for m in months] or [0])})
 
 
 # --- Gastos recurrentes ---

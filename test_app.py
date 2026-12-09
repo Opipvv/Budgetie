@@ -206,6 +206,123 @@ class RecurringApiTests(BaseAppTestCase):
         self.assertEqual(res.status_code, 400)
 
 
+class EnhancedFeaturesApiTests(BaseAppTestCase):
+    def test_categories_edits_and_payment_summary(self):
+        initial = self.client.get("/api/categories").get_json()
+        self.assertGreaterEqual(len(initial), 6)
+        created = self.client.post("/api/categories", json={"name": "Mascotas"})
+        self.assertEqual(created.status_code, 201)
+        category_id = created.get_json()["id"]
+        expense = self.client.post("/api/expenses", json={"amount": 5000, "category": "Mascotas", "note": "Comida", "date": "2026-12-05", "payment_method": "credito"}).get_json()
+        self.assertEqual(self.client.put(f"/api/categories/{category_id}", json={"name": "Animales"}).status_code, 200)
+        self.assertEqual(self.client.get("/api/expenses?month=2026-12").get_json()[0]["category"], "Animales")
+        edited = self.client.put(f"/api/expenses/{expense['id']}", json={"amount": 7000, "category": "Animales", "note": "Veterinario", "date": "2026-12-06", "payment_method": "debito"})
+        self.assertEqual(edited.status_code, 200)
+        self.assertEqual(edited.get_json()["amount"], 7000)
+        self.client.post("/api/expenses", json={"amount": 3000, "category": "Comida", "date": "2026-11-02", "payment_method": "debito"})
+        summary = self.client.get("/api/summary?month=2026-12").get_json()
+        self.assertEqual(summary["by_payment_method"], {"debito": 7000, "credito": 0})
+        self.assertEqual(summary["prev_month"]["diff"], 4000)
+        self.assertEqual(self.client.delete(f"/api/categories/{category_id}").status_code, 409)
+
+    def test_recurring_period_coverage_and_exact_expense_link(self):
+        rec = self.client.post("/api/recurring", json={"name": "Seguro", "amount": 10000, "frequency": "Trimestral", "category": "Servicios", "payment_method": "credito"}).get_json()
+        rec_id = rec["id"]
+        self.assertEqual(self.client.post(f"/api/recurring/{rec_id}/pay", json={"month": "2026-10", "paid": True}).status_code, 204)
+        november = self.client.get("/api/recurring?month=2026-11").get_json()[0]
+        self.assertTrue(november["paid"])
+        self.assertTrue(november["covered_other_month"])
+        self.assertEqual(november["paid_month"], "2026-10")
+        self.assertEqual(self.client.post(f"/api/recurring/{rec_id}/pay", json={"month": "2026-11", "paid": True}).status_code, 409)
+        expense = self.client.get("/api/expenses?month=2026-10").get_json()[0]
+        self.assertEqual((expense["category"], expense["payment_method"]), ("Servicios", "credito"))
+        self.assertEqual(self.client.post(f"/api/recurring/{rec_id}/pay", json={"month": "2026-10", "paid": False}).status_code, 204)
+        self.assertEqual(self.client.get("/api/expenses?month=2026-10").get_json(), [])
+
+
+class BudgetAndTrendApiTests(BaseAppTestCase):
+    def test_budget_set_spent_and_clear(self):
+        self.client.post(
+            "/api/expenses",
+            json={"amount": 30000, "category": "Comida", "date": "2026-12-05", "payment_method": "debito"},
+        )
+        res = self.client.put(
+            "/api/budgets",
+            json={
+                "month": "2026-12",
+                "items": [
+                    {"category": "Comida", "amount": 50000},
+                    {"category": "Transporte", "amount": 20000},
+                ],
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+
+        data = self.client.get("/api/budgets?month=2026-12").get_json()
+        self.assertEqual(len(data["items"]), 2)
+        comida = next(i for i in data["items"] if i["category"] == "Comida")
+        self.assertEqual((comida["spent"], comida["remaining"]), (30000, 20000))
+        self.assertAlmostEqual(comida["pct"], 0.6)
+
+        # Update one, clear the other with amount 0
+        self.client.put(
+            "/api/budgets",
+            json={
+                "month": "2026-12",
+                "items": [
+                    {"category": "Comida", "amount": 40000},
+                    {"category": "Transporte", "amount": 0},
+                ],
+            },
+        )
+        data = self.client.get("/api/budgets?month=2026-12").get_json()
+        self.assertEqual([(i["category"], i["amount"]) for i in data["items"]], [("Comida", 40000)])
+
+        # Budgets are per month
+        self.assertEqual(self.client.get("/api/budgets?month=2026-11").get_json()["items"], [])
+
+        # Validation
+        self.assertEqual(self.client.get("/api/budgets?month=bad").status_code, 400)
+        self.assertEqual(
+            self.client.put(
+                "/api/budgets",
+                json={"month": "2026-12", "items": [{"category": "Comida", "amount": -1}]},
+            ).status_code,
+            400,
+        )
+        self.assertEqual(self.client.put("/api/budgets", json={"month": "2026-12"}).status_code, 400)
+
+    def test_category_rename_moves_budget(self):
+        category_id = self.client.post("/api/categories", json={"name": "Mascotas"}).get_json()["id"]
+        self.client.put(
+            "/api/budgets",
+            json={"month": "2026-12", "items": [{"category": "Mascotas", "amount": 10000}]},
+        )
+        self.assertEqual(self.client.put(f"/api/categories/{category_id}", json={"name": "Animales"}).status_code, 200)
+        items = self.client.get("/api/budgets?month=2026-12").get_json()["items"]
+        self.assertEqual(items[0]["category"], "Animales")
+
+    def test_trend_last_months(self):
+        for date, amount in [("2026-07-10", 1000), ("2026-09-10", 3000), ("2026-12-09", 5000)]:
+            self.client.post(
+                "/api/expenses",
+                json={"amount": amount, "category": "Otro", "date": date, "payment_method": "debito"},
+            )
+        data = self.client.get("/api/trend?months=6&month=2026-12").get_json()
+        self.assertEqual(
+            [m["month"] for m in data["months"]],
+            ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"],
+        )
+        self.assertEqual([m["total"] for m in data["months"]], [1000, 0, 3000, 0, 0, 5000])
+        self.assertEqual(data["max"], 5000)
+
+        # Crosses the year boundary
+        jan = self.client.get("/api/trend?months=3&month=2026-01").get_json()
+        self.assertEqual([m["month"] for m in jan["months"]], ["2025-11", "2025-12", "2026-01"])
+
+        self.assertEqual(self.client.get("/api/trend?month=bad").status_code, 400)
+
+
 class ExportApiTests(BaseAppTestCase):
     def _seed(self):
         samples = [
@@ -415,6 +532,8 @@ class FakeEl {
     }
     return null;
   }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
   reset() {
     if (this.id === "recurringForm") {
       this._fields.name = "";
@@ -449,6 +568,17 @@ byId.pieChart.width = 280;
 byId.pieChart.height = 280;
 byId.pieChart.getContext = () => ({
   setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, arc() {}, closePath() {}, fill() {}, stroke() {},
+});
+
+["budgetList", "budgetEmpty", "editBudgets", "budgetDialog", "budgetForm", "budgetFields"].forEach((id) => reg(id));
+  const trendBars = [];
+byId.trendChart = reg("trendChart", "canvas");
+byId.trendChart.clientWidth = 640;
+byId.trendChart.getContext = () => ({
+  setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillText() {},
+  fillRect: (x, y, w, h) => {
+    if (h > 1) trendBars.push([x, y, w, h]);  // solo barras (not grid hairlines ni capa de base)
+  },
 });
 
 byId.expenseForm._fields = { amount: "5.000", category: "Comida", note: "Cafe", date: "2026-12-09", paymentMethod: "debito" };
@@ -523,6 +653,28 @@ vm.runInNewContext(appJs, sandbox);
 (async () => {
   for (const fn of docListeners.DOMContentLoaded || []) await fn();
   await new Promise((r) => setTimeout(r, 100));
+
+  // Presupuesto: estado vacio, modal, guardado y barra renderizada
+  assert.strictEqual(byId.budgetEmpty.hidden, false, "Sin presupuestos debe verse el estado vacio");
+  assert.ok(byId.budgetFields.innerHTML.length >= 0, "budgetFields debe existir");
+  await byId.editBudgets.dispatch("click");
+  assert.strictEqual(byId.budgetDialog.open, true, "El modal de presupuesto debe abrirse");
+  assert.ok(byId.budgetFields.innerHTML.includes('name="Comida"'), "El modal lista las categorias: " + byId.budgetFields.innerHTML.slice(0, 200));
+  byId.budgetForm._fields = { Comida: "50.000" };
+  await byId.budgetForm.dispatch("submit");
+  await new Promise((r) => setTimeout(r, 250));
+  assert.strictEqual(byId.toast.hidden, true, "Toast oculto tras guardar presupuesto: " + byId.toast.textContent);
+  assert.strictEqual(byId.budgetDialog.open, false, "El modal se cierra al guardar");
+  assert.strictEqual(byId.budgetList.children.length, 1, "Debe renderizarse una barra de presupuesto");
+  const budgetHtml = byId.budgetList.children[0].innerHTML;
+  assert.ok(budgetHtml.includes("Comida"), budgetHtml);
+  assert.ok(budgetHtml.includes("0 / 50.000"), "Gasto/tope formateado: " + budgetHtml);
+  assert.ok(budgetHtml.includes("Quedan $50.000 CLP"), "Restante formateado: " + budgetHtml);
+  assert.strictEqual(byId.budgetEmpty.hidden, true, "Con presupuesto se oculta el estado vacio");
+
+  // Tendencia: 6 barras por render
+  assert.ok(trendBars.length >= 6, "La tendencia debe dibujar barras: " + trendBars.length);
+  assert.strictEqual(trendBars.length % 6, 0, "Deben dibujarse 6 barras por render: " + trendBars.length);
 
   // Switch to Recurrentes tab
   await tabRec.dispatch("click");

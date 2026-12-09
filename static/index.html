@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Gastos CLP">
+  <title>Gastos CLP</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="shell">
+    <div class="header-row">
+      <div class="month-picker">
+        <label for="monthSelect">Mes</label>
+        <select id="monthSelect" name="month"></select>
+      </div>
+      <div class="total">
+        <span class="total-label">Total del mes</span>
+        <span class="total-amount" id="totalAmount">$0 CLP</span>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs shell" role="tablist" aria-label="Secciones">
+    <button class="tab" role="tab" id="tab-desglose" aria-selected="true" data-target="panel-desglose">Desglose</button>
+    <button class="tab" role="tab" id="tab-agregar" aria-selected="false" data-target="panel-agregar">Agregar gasto</button>
+    <button class="tab" role="tab" id="tab-recurrentes" aria-selected="false" data-target="panel-recurrentes">Recurrentes</button>
+    <button class="tab" role="tab" id="tab-total" aria-selected="false" data-target="panel-total">Total del mes</button>
+  </nav>
+
+  <main class="shell">
+    <section id="panel-desglose" class="tab-panel" aria-labelledby="tab-desglose">
+      <h2 class="panel-title">Divisi&oacute;n por categor&iacute;a</h2>
+      <div class="chart-wrap" role="region" aria-label="Gastos por categor&iacute;a del mes">
+        <canvas id="pieChart" width="280" height="280"></canvas>
+      </div>
+      <div id="chartEmpty" class="empty" hidden>A&uacute;n no hay gastos este mes.</div>
+      <div id="categoryList" class="category-list"></div>
+    </section>
+
+    <section id="panel-recurrentes" class="tab-panel hidden" aria-labelledby="tab-recurrentes">
+      <h2 class="panel-title">Gastos recurrentes</h2>
+      <form id="recurringForm" class="field-group" novalidate>
+        <div class="field">
+          <label for="recName">Nombre</label>
+          <input type="text" id="recName" name="name" required placeholder="Ej. Agua">
+        </div>
+        <div class="field">
+          <label for="recAmount">Monto (CLP)</label>
+          <input type="text" id="recAmount" name="amount" inputmode="numeric" required placeholder="0">
+        </div>
+        <div class="field">
+          <label for="recFrequency">Frecuencia</label>
+          <select id="recFrequency" name="frequency">
+            <option>Mensual</option>
+            <option>Trimestral</option>
+            <option>Anual</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="recCategory">Categor&iacute;a</label>
+          <select id="recCategory" name="category"></select>
+        </div>
+        <div class="field">
+          <label for="recPaymentMethod">Pago con</label>
+          <select id="recPaymentMethod" name="paymentMethod"><option value="debito">D&eacute;bito</option><option value="credito">Cr&eacute;dito</option></select>
+        </div>
+        <button type="submit" class="btn btn--primary btn--small">Agregar recurrente</button>
+      </form>
+      <div id="recurringEmpty" class="empty" hidden>No hay gastos recurrentes este mes.</div>
+      <ul id="recurringList" class="recurring-list"></ul>
+    </section>
+
+    <section id="panel-agregar" class="tab-panel hidden" aria-labelledby="tab-agregar">
+      <h2 class="panel-title">Agregar gasto</h2>
+      <form id="expenseForm" novalidate>
+        <div class="field">
+          <label for="amount">Monto (CLP)</label>
+          <input type="text" id="amount" name="amount" inputmode="numeric" required placeholder="0">
+        </div>
+        <div class="field">
+          <label for="category">Categor&iacute;a</label>
+          <select id="category" name="category"></select>
+          <button type="button" id="manageCategories" class="text-action">Gestionar categor&iacute;as</button>
+        </div>
+        <div class="field">
+          <label for="paymentMethod">Pago con</label>
+          <select id="paymentMethod" name="paymentMethod">
+            <option value="debito">D&eacute;bito</option>
+            <option value="credito">Cr&eacute;dito</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="date">Fecha</label>
+          <input type="date" id="date" name="date" required>
+        </div>
+        <div class="field">
+          <label for="note">Nota</label>
+          <input type="text" id="note" name="note" placeholder="En qu&eacute; gastaste">
+        </div>
+        <button type="submit" class="btn btn--primary">Guardar gasto</button>
+      </form>
+    </section>
+
+    <section id="panel-total" class="tab-panel hidden" aria-labelledby="tab-total">
+      <h2 class="panel-title">Resumen del mes</h2>
+      <div class="stat-row">
+        <div class="stat-card">
+          <span class="stat-label">Total gastado</span>
+          <span class="stat-figure" id="statTotal"><span class="stat-number">$0</span> <span class="stat-unit">CLP</span></span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Cantidad de gastos</span>
+          <span class="stat-figure" id="statCount">0</span>
+        </div>
+        <div class="stat-card"><span class="stat-label">D&eacute;bito</span><span class="stat-figure" id="statDebit">$0 CLP</span></div>
+        <div class="stat-card"><span class="stat-label">Cr&eacute;dito</span><span class="stat-figure" id="statCredit">$0 CLP</span></div>
+      </div>
+      <p id="monthComparison" class="comparison" hidden></p>
+      <div class="export-bar" role="group" aria-label="Exportar a Excel">
+        <span class="export-label">Exportar Excel (.xlsx)</span>
+        <div class="export-actions">
+          <button type="button" class="btn btn--ghost" data-export="mensual">Mensual</button>
+          <button type="button" class="btn btn--ghost" data-export="trimestral">Trimestral</button>
+          <button type="button" class="btn btn--ghost" data-export="anual">Anual</button>
+        </div>
+      </div>
+      <div id="totalEmpty" class="empty" hidden>A&uacute;n no hay gastos este mes.</div>
+      <h3 class="panel-title section-subtitle" id="movementsTitle" hidden>Movimientos</h3>
+      <ul id="expenseList" class="expense-list"></ul>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden role="alert"></div>
+
+  <template id="expenseItem">
+    <li class="expense-row">
+      <div class="expense-main">
+        <span class="expense-note"></span>
+        <div class="expense-meta">
+          <span class="expense-date"></span>
+          <span class="expense-category"></span>
+          <span class="expense-keycap"></span>
+        </div>
+      </div>
+      <span class="expense-amount"></span>
+      <button class="btn btn--edit" aria-label="Editar gasto">&#9998;</button>
+      <button class="btn btn--delete" aria-label="Eliminar gasto">&times;</button>
+    </li>
+  </template>
+
+  <template id="recurringItem">
+    <li class="recurring-row">
+      <div class="recurring-info">
+        <span class="recurring-name"></span>
+        <span class="recurring-meta"></span>
+      </div>
+      <span class="recurring-amount"></span>
+      <label class="recurring-toggle">
+        <input type="checkbox" class="recurring-checkbox">
+        <span class="recurring-label">Pagado</span>
+      </label>
+      <button class="btn btn--edit-recurring" aria-label="Editar recurrente">&#9998;</button>
+      <button class="btn btn--delete-recurring" aria-label="Eliminar recurrente">&times;</button>
+    </li>
+  </template>
+
+  <dialog id="editDialog" class="modal"><form id="editForm" method="dialog" novalidate>
+    <div class="modal-header"><h2 id="editTitle">Editar</h2><button type="button" class="btn btn--delete" data-close-modal>&times;</button></div>
+    <div id="editFields"></div><div class="modal-actions"><button type="button" class="btn btn--ghost" data-close-modal>Cancelar</button><button type="submit" class="btn btn--primary">Guardar cambios</button></div>
+  </form></dialog>
+  <dialog id="categoryDialog" class="modal"><div class="modal-header"><h2>Gestionar categor&iacute;as</h2><button type="button" class="btn btn--delete" data-close-modal>&times;</button></div>
+    <form id="categoryForm" class="inline-form"><input id="newCategory" placeholder="Nueva categor&iacute;a"><button class="btn btn--primary" type="submit">Agregar</button></form><ul id="categoryManager" class="category-manager"></ul>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

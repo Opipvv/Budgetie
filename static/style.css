@@ -696,6 +696,7 @@ main.shell {
   border-bottom: 1px solid var(--color-border);
 }
 
+/* el separador vive en la última tarjeta de la fila (ahora cada tarjeta es hijo único de su wrapper metal) */
 .stat-card:last-child {
   border-bottom: 0;
 }

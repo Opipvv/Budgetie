@@ -57,10 +57,10 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 - Hover: `#c43a40`.
 
 ### Efecto metal (metal-fx)
-- WebGL con `metal-fx` en dos lugares, y solo dos: el botón "Guardar gasto" (`MetalFx`) y los 4 títulos `h2.panel-title` (`MetalText`). El resto de la UI no lo usa.
+- WebGL con `metal-fx` en dos lugares, y solo dos: el botón "Guardar gasto" y las 4 tarjetas `.stat-card` del resumen (`MetalFx`). Los títulos `h2.panel-title` son texto plano; `MetalText` no se usa.
 - Props fijas: `preset="silver"` (gold introduce un segundo acento; chromatic, arcoíris), `theme="dark"` (la app siempre es oscura), `disableGlow` (la guía prohíbe glow). `strength` por defecto.
-- **Contrato del wrapper:** los hijos quedan `background: transparent !important`; la superficie visible la lleva el wrapper — en el botón: `style={{ width: "100%", background: "var(--color-accent)" }}` para que el rojo se vea a través del centro perforado del shader.
-- `MetalText` en títulos: `font` igual a `.panel-title` (500 13px system-ui), `color="#7a8296"` (`--color-text-muted`), `theme="dark"`; sin glow.
+- **Contrato del wrapper:** los hijos quedan `background: transparent !important`; la superficie visible la lleva el wrapper — botón: `background: "var(--color-accent)"`; tarjetas: `background: "var(--color-surface)"`, ambas con `width: "100%"`.
+- Cada tarjeta va envuelta en su propio `MetalFx` (4 wrappers apilados en `.stat-row`); el separador hairline vive en la última (`.stat-row > *:last-child .stat-card`).
 - El metal es monocromo plateado: no rompe la regla de un solo acento ni la de no-gradientes/glow (es un shader, no un gradiente CSS).
 
 ### Botón secundario / delete

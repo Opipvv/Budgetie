@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MetalFx, MetalText } from "metal-fx";
-
-// Tipografía de títulos de sección, igual que .panel-title en style.css
-const TITLE_FONT = '500 13px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+import { MetalFx } from "metal-fx";
 
 /* ---------- helpers (los mismos de app.js) ---------- */
 const API = "/api";
@@ -545,7 +542,7 @@ export default function App() {
       <main className="shell">
         {/* ---------- Desglose ---------- */}
         <section id="panel-desglose" className={panelCls("desglose")} aria-labelledby="tab-desglose">
-          <h2 className="panel-title"><MetalText font={TITLE_FONT} color="#7a8296" theme="dark">División por categoría</MetalText></h2>
+          <h2 className="panel-title">División por categoría</h2>
           <Donut summary={summary} month={currentMonth} />
           <h3 className="panel-title section-subtitle">Presupuesto</h3>
           <div id="budgetEmpty" className="empty" hidden={budgets.items.length > 0}>
@@ -578,7 +575,7 @@ export default function App() {
 
         {/* ---------- Recurrentes ---------- */}
         <section id="panel-recurrentes" className={panelCls("recurrentes")} aria-labelledby="tab-recurrentes">
-          <h2 className="panel-title"><MetalText font={TITLE_FONT} color="#7a8296" theme="dark">Gastos recurrentes</MetalText></h2>
+          <h2 className="panel-title">Gastos recurrentes</h2>
           <form id="recurringForm" className="field-group" noValidate onSubmit={addRecurring}>
             <div className="field">
               <label htmlFor="recName">Nombre</label>
@@ -651,7 +648,7 @@ export default function App() {
 
         {/* ---------- Agregar ---------- */}
         <section id="panel-agregar" className={panelCls("agregar")} aria-labelledby="tab-agregar">
-          <h2 className="panel-title"><MetalText font={TITLE_FONT} color="#7a8296" theme="dark">Agregar gasto</MetalText></h2>
+          <h2 className="panel-title">Agregar gasto</h2>
           <form id="expenseForm" noValidate onSubmit={addExpense}>
             <div className="field">
               <label htmlFor="amount">Monto (CLP)</label>
@@ -694,27 +691,30 @@ export default function App() {
 
         {/* ---------- Total ---------- */}
         <section id="panel-total" className={panelCls("total")} aria-labelledby="tab-total">
-          <h2 className="panel-title"><MetalText font={TITLE_FONT} color="#7a8296" theme="dark">Resumen del mes</MetalText></h2>
-          <div className="stat-row">
-            <div className="stat-card stat-card--primary">
-              <span className="stat-label">Total gastado</span>
-              <span className="stat-figure" id="statTotal">
-                <span className="stat-number">${fmtCLPNumber(total)}</span> <span className="stat-unit">CLP</span>
-              </span>
+          <h2 className="panel-title">Resumen del mes</h2>
+          {/* Efecto metal unificado sobre el bloque de estadísticas */}
+          <MetalFx preset="silver" theme="dark" disableGlow>
+            <div className="stat-row">
+              <div className="stat-card stat-card--primary">
+                <span className="stat-label">Total gastado</span>
+                <span className="stat-figure" id="statTotal">
+                  <span className="stat-number">${fmtCLPNumber(total)}</span> <span className="stat-unit">CLP</span>
+                </span>
+              </div>
+              <div className="stat-card">
+                <span className="stat-label">Cantidad de gastos</span>
+                <span className="stat-figure" id="statCount">{expenses.length}</span>
+              </div>
+              <div className="stat-card">
+                <span className="stat-label">Débito</span>
+                <span className="stat-figure" id="statDebit">{fmtCLP(summary?.by_payment_method?.debito)}</span>
+              </div>
+              <div className="stat-card">
+                <span className="stat-label">Crédito</span>
+                <span className="stat-figure" id="statCredit">{fmtCLP(summary?.by_payment_method?.credito)}</span>
+              </div>
             </div>
-            <div className="stat-card">
-              <span className="stat-label">Cantidad de gastos</span>
-              <span className="stat-figure" id="statCount">{expenses.length}</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-label">Débito</span>
-              <span className="stat-figure" id="statDebit">{fmtCLP(summary?.by_payment_method?.debito)}</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-label">Crédito</span>
-              <span className="stat-figure" id="statCredit">{fmtCLP(summary?.by_payment_method?.credito)}</span>
-            </div>
-          </div>
+          </MetalFx>
           <p id="monthComparison" className="comparison" hidden={!prev?.total}>
             {prev?.total
               ? `${prev.diff >= 0 ? "+" : ""}${fmtCLP(prev.diff)} · ${prev.pct >= 0 ? "+" : ""}${Math.round(prev.pct * 100)}% vs ${prev.month}`

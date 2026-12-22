@@ -58,10 +58,10 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 
 ### Efecto metal (metal-fx)
 - WebGL con `metal-fx` en dos lugares, y solo dos: el botón "Guardar gasto" y las 4 tarjetas `.stat-card` del resumen (`MetalFx`). Los títulos `h2.panel-title` son texto plano; `MetalText` no se usa.
-- Props fijas: `preset="silver"` (gold introduce un segundo acento; chromatic, arcoíris), `theme="dark"` (la app siempre es oscura), `disableGlow` (la guía prohíbe glow). `strength` por defecto.
-- **Contrato del wrapper:** los hijos quedan `background: transparent !important`; la superficie visible la lleva el wrapper — botón: `background: "var(--color-accent)"`; tarjetas: `background: "var(--color-surface)"`, ambas con `width: "100%"`.
-- Cada tarjeta va envuelta en su propio `MetalFx` (4 wrappers apilados en `.stat-row`); el separador hairline vive en la última (`.stat-row > *:last-child .stat-card`).
-- El metal es monocromo plateado: no rompe la regla de un solo acento ni la de no-gradientes/glow (es un shader, no un gradiente CSS).
+- Props fijas: `preset="chromatic"` (rainbow/gradient sobre el shader; introduce colores secundarios, por eso está aislado en este bloque y no en la UI general), `theme="dark"` (la app siempre es oscura), `disableGlow` (la guía prohíbe glow). `variant="circle"`, `innerShadow`, `strength={0.90}`.
+- **Contrato del wrapper:** los hijos quedan `background: transparent !important`; la superficie visible la lleva el wrapper — con `width: "100%"` y el shader cromático genera el efecto líquido sobre todo el bloque `.stat-row`.
+- El efecto `chromatic` es un gradiente animado de múltiples colores; está contenido en este bloque aislado para no violar la regla de un solo acento en la UI general (el resto de la app usa `preset="silver"` o ninguno). Ver: regla de un solo acento en la sección "Colores".
+- El metal emplea shaders multi‑tono: no es un gradiente CSS plano, es un efecto WebGL controlado. El `useMetalBend` hook añade dentado cursor‑driven opcional.
 
 ### Botón secundario / delete
 - Fondo transparente, texto muted, sin relleno. Hover: acento.

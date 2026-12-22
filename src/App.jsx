@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { MetalFx } from "metal-fx";
+import { MetalFx, useMetalBend, setCursorLightConfig } from "metal-fx";
+
+setCursorLightConfig({ cursor: false }); // sin reflejo del cursor en el shader
 
 /* ---------- helpers (los mismos de app.js) ---------- */
 const API = "/api";
@@ -208,6 +210,8 @@ export default function App() {
   const budgetRef = useRef();
   const catRef = useRef();
   const fileRef = useRef();
+  const metalRef = useRef(null);
+  useMetalBend(metalRef); // cursor-driven liquid dent
 
   const showToastNow = (msg, action) => {
     clearTimeout(toastTimer.current);
@@ -680,8 +684,7 @@ export default function App() {
               <label htmlFor="note">Nota</label>
               <input type="text" id="note" name="note" placeholder="En qué gastaste" />
             </div>
-            {/* El contrato de metal-fx: la superficie visible es el wrapper (el hijo queda transparent) */}
-            <MetalFx preset="silver" theme="dark" disableGlow style={{ width: "100%", background: "var(--color-accent)" }}>
+            <MetalFx ref={metalRef} preset="chromatic" variant="circle" innerShadow strength={0.90} disableGlow>
               <button type="submit" className="btn btn--primary">
                 Guardar gasto
               </button>

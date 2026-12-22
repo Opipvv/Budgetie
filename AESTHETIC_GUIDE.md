@@ -16,21 +16,36 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 |-----|-------|-------|-----|
 | Fondo | `--color-bg` | `#0b0d14` | Fondo de la página |
 | Surface | `--color-surface` | `#11141c` | Inputs, selects, fondos elevados |
-| Card | `--color-card` | `#11141c` | Tarjetas, filas de lista |
+| Card | `--color-card` | `#1a1e26` | Hojas, modales, toast |
 | Raised | `--color-raised` | `#1a1e28` | Estados activos, focus |
 | Texto primario | `--color-text` | `#eef0f5` | Títulos, montos, texto principal |
 | Texto secundario | `--color-text-secondary` | `#a3a9b8` | Labels, leyendas |
 | Texto muted | `--color-text-muted` | `#7a8296` | Meta, captiones, lugar de notas |
 | Acento | `--color-accent` | `#e5484d` | Botón primario, borde de pestaña activa, rebanada principal de la torta, keycap Crédito |
 | Acento hover | `--color-accent-hover` | `#c43a40` | Hover del botón primario |
+| Tinta sobre acento | `--color-accent-ink` | `#0b0d14` | Texto del botón primario, check marcado, `::selection` |
+| Acento suave | `--color-accent-soft` | `rgba(229, 72, 77, 0.10)` | Fondo del keycap Crédito |
+| Foco | `--color-focus` | `#e5484d` | Anillo de foco (4.9:1 sobre el fondo) |
 | Borde | `--color-border` | `rgba(238, 240, 245, 0.08)` | Hairlines (8% opacidad) |
+| Borde fuerte | `--color-border-strong` | `rgba(238, 240, 245, 0.14)` | Botón fantasma, toast |
+| Borde de campo | `--color-field-edge` | `rgba(238, 240, 245, 0.4)` | Inputs y selects (3.4:1 sobre el fondo) |
+| Scrim | `--color-scrim` | `rgba(0, 0, 0, 0.62)` | Fondo del modal (sin blur) |
+| Sombra | `--color-shadow` | `rgba(0, 0, 0, 0.55)` | Sombra de modal (8px/20px) y toast (6px/16px) |
 
 **Regla:** un solo acento. Todo lo demás es neutro oscuro. No hay gradientes, no hay glows, no hay bordes de color.
+
+**Profundidad:** una sola superficie plana. Las filas se separan con hairline (`--color-border`), no con sombras. Sombra solo para lo que de verdad flota: modal y toast.
+
+## Radios
+
+- `--radius-sm` 6px: keycap y checkbox.
+- `--radius-md` 10px: controles (inputs, botones, select, toast).
+- `--radius-lg` 16px: contenedores (listas agrupadas, stat cards, modal, export bar).
 
 ## Tipografía
 
 - Interfaz: `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif` (San Francisco en iPhone/macOS, Segoe en Windows).
-- Mono para meta, cifras y labels pequeños: `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`.
+- Mono solo para cifras y meta (montos, fechas, porcentajes, `recurring-meta`). Labels, títulos de panel y totales van en la fuente de sistema.
 - Pesos: 400 y 500 únicamente. Máximo 600 para énfasis raro.
 - No mayúsculas con tracking (sentence case). Sin itálicas para énfasis.
 - Números: `tabular-nums` y un solo formato (puntos de miles, sin decimales en CLP).
@@ -41,6 +56,13 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 - Fondo acento (`#e5484d`), texto oscuro (`#0b0d14`), borde redondeado 10px, padding 12px 24px, texto 14px peso 500.
 - Hover: `#c43a40`.
 
+### Efecto metal (metal-fx)
+- WebGL con `metal-fx` en dos lugares, y solo dos: el botón "Guardar gasto" (`MetalFx`) y los 4 títulos `h2.panel-title` (`MetalText`). El resto de la UI no lo usa.
+- Props fijas: `preset="silver"` (gold introduce un segundo acento; chromatic, arcoíris), `theme="dark"` (la app siempre es oscura), `disableGlow` (la guía prohíbe glow). `strength` por defecto.
+- **Contrato del wrapper:** los hijos quedan `background: transparent !important`; la superficie visible la lleva el wrapper — en el botón: `style={{ width: "100%", background: "var(--color-accent)" }}` para que el rojo se vea a través del centro perforado del shader.
+- `MetalText` en títulos: `font` igual a `.panel-title` (500 13px system-ui), `color="#7a8296"` (`--color-text-muted`), `theme="dark"`; sin glow.
+- El metal es monocromo plateado: no rompe la regla de un solo acento ni la de no-gradientes/glow (es un shader, no un gradiente CSS).
+
 ### Botón secundario / delete
 - Fondo transparente, texto muted, sin relleno. Hover: acento.
 
@@ -50,20 +72,28 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 - Inactivo: texto muted, borde transparente.
 
 ### Inputs y selects
-- Fondo surface (`#11141c`), borde hairline, texto primario, radio 10px, padding 8px 12px.
-- Focus: outline acento 2px, borde transparente.
+- Fondo card (`#1a1e26`), borde `--color-field-edge` (3.4:1 sobre el fondo), texto primario, radio 10px, padding 12px 16px.
+- Focus: outline `--color-focus` 2px con offset 2px, borde y sombra de 1px en acento.
+
+### Estados deshabilitados
+- Tres canales: relleno, tinta (muted) y cursor `not-allowed`; nunca opacidad sola.
+
+### Filas de resumen (recibo)
+- Un bloque con borde hairline; cada fila: etiqueta a la izquierda, cifra a la derecha (`tabular-nums`), hairline entre filas.
+- Fila "Total gastado" con la cifra grande (1.75rem); el resto de las cifras a 14px.
+
+### Gráfico de anillo (donut)
+- Anillo de 16px sobre canvas de 240px: una rebanada con acento, el resto en neutro `#566074`, separadas por un hueco angular; centro vacío (el total vive solo en el header).
+- Leyenda: punto de color igual a la rebanada, categoría y método de pago; a la derecha, monto y porcentaje apilados.
 
 ### Keycap (chip Débito/Crédito)
 - Texto mono 11px, borde hairline, fondo surface, radio 6px.
-- Crédito: borde acento, texto acento, fondo acento al 10%.
+- Crédito: borde acento, texto acento, fondo `--color-accent-soft`.
 
-### Tarjetas (stat cards)
-- Fondo card, borde hairline, radio 10px, padding 16px.
-- Número grande + moneda (`CLP`) pequeña al lado, no debajo.
-
-### Gráfico de torta
-- Una rebanada con acento, el resto en neutro oscuro (`#232630`).
-- Leyenda: punto de color igual a la rebanada, categoría, método de pago, monto y porcentaje.
+### Toast
+- Card centrada abajo (safe-area), borde fuerte, sombra 6px/16px, texto 13px.
+- Acción opcional "Deshacer": texto `--color-accent` peso 500, sin relleno ni borde.
+- Duración: 2.4s sin acción, 6s con acción.
 
 ## Espaciado (4px grid)
 
@@ -77,8 +107,9 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 ## Layout
 
 - Dropdown de mes en el header a la izquierda, total del mes (número grande) a la derecha.
-- Tres pestañas: Desglose, Agregar gasto, Total del mes.
+- Cuatro pestañas: Desglose, Agregar, Recurrentes, Total.
 - Todo móvil primero (iPhone), proporcional en desktop.
+- Safe area respetada: `viewport-fit=cover`, `black-translucent`, padding superior con `env(safe-area-inset-top)` y toast con `env(safe-area-inset-bottom)`.
 
 ## Cómo mantener
 
@@ -90,6 +121,12 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 
 ## Archivos relacionados
 
-- `static/style.css` — implementación de tokens y componentes.
-- `static/app.js` — lógica de formateo de montos y navegación de meses.
+- `static/style.css` — implementación de tokens y componentes (se importa desde `src/main.jsx`).
+- `src/App.jsx` — toda la UI en React (formateo de montos, navegación de meses, gráficos canvas).
 - `app.py` — backend (sin cambios visuales).
+
+## Build
+
+El frontend es React + Vite: `npm run build` vierte `static/index.html` + `static/assets/*`
+(los assets construidos se commitean; Flask los sirve tal cual). Tras tocar `src/*` o
+`static/style.css`, correr el build antes de probar o commitear.

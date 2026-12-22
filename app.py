@@ -4,7 +4,8 @@ import sqlite3
 import threading
 from contextlib import closing, contextmanager
 from datetime import datetime
-from flask import Flask, request, jsonify, send_from_directory, send_file
+import hashlib
+from flask import Flask, request, jsonify, send_from_directory, send_file, redirect, make_response
 from openpyxl import Workbook
 from openpyxl.chart import PieChart, Reference
 from openpyxl.chart.label import DataLabelList
@@ -15,6 +16,26 @@ from openpyxl.utils import get_column_letter
 app = Flask(__name__, static_folder="static", static_url_path="")
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "expenses.db")
+APP_PIN = os.environ.get("APP_PIN", "")
+APP_SECRET = os.environ.get("APP_SECRET") or (hashlib.sha256(("gastos-clp:" + APP_PIN).encode()).hexdigest() if APP_PIN else "dev")
+
+def _pin_ok():
+    return (not APP_PIN) or request.cookies.get("gastos_pin") == APP_SECRET
+
+LOGIN_HTML = '''<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d14"><title>Gastos CLP</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0d14;color:#eef0f5;font:16px system-ui,-apple-system,sans-serif;padding:24px}
+form{width:min(320px,100%);display:flex;flex-direction:column;gap:12px}
+h1{margin:0 0 4px;font-size:20px;font-weight:500}p{margin:0 0 8px;color:#a3a9b8;font-size:14px}
+input{background:#1a1e26;border:1px solid rgba(238,240,245,.14);color:#eef0f5;border-radius:10px;padding:12px 16px;font:16px inherit}
+button{background:#e5484d;color:#0b0d14;border:0;border-radius:10px;padding:12px 16px;font:16px inherit;font-weight:500;cursor:pointer;min-height:44px}
+.err{color:#e5484d;font-size:13px;min-height:1.2em}
+</style></head><body><form method="post" action="/api/login">
+<h1>Gastos CLP</h1><p>Ingresa tu PIN para continuar.</p>
+<input type="password" name="pin" inputmode="numeric" autocomplete="current-password" placeholder="PIN" autofocus>
+<div class="err">__ERR__</div>
+<button type="submit">Entrar</button></form></body></html>'''
 _db_init_lock = threading.Lock()
 _initialized_db_path = None
 DEFAULT_CATEGORIES = ("Comida", "Transporte", "Servicios", "Ocio", "Salud", "Otro")
@@ -151,7 +172,14 @@ def ensure_db():
 def _init():
     if request.method == "OPTIONS":
         return "", 200
-    if request.path.startswith("/api"):
+    if APP_PIN:
+        public = request.path in ("/login", "/api/login")
+        is_static = request.path.endswith((".css", ".js", ".svg", ".webmanifest", ".png", ".ico", ".webp"))
+        if not public and not is_static and not _pin_ok():
+            if request.path.startswith("/api"):
+                return jsonify({"error": "no autorizado"}), 401
+            return redirect("/login")
+    if request.path.startswith("/api") or request.path in ("/", "/login"):
         ensure_db()
 
 
@@ -167,6 +195,33 @@ def _add_cors_headers(response):
 @app.route("/")
 def index():
     return send_from_directory("static", "index.html")
+
+
+@app.route("/login", methods=["GET"])
+def login_page():
+    err = "PIN incorrecto" if request.args.get("e") else ""
+    return LOGIN_HTML.replace("__ERR__", err)
+
+
+@app.route("/api/login", methods=["POST", "OPTIONS"], strict_slashes=False)
+def login_api():
+    if not APP_PIN:
+        return jsonify({"ok": True})
+    pin = (request.form.get("pin") or (request.get_json(silent=True) or {}).get("pin") or "").strip()
+    if pin != APP_PIN:
+        if request.is_json:
+            return jsonify({"error": "PIN incorrecto"}), 401
+        return redirect("/login?e=1")
+    resp = make_response(redirect("/"))
+    resp.set_cookie("gastos_pin", APP_SECRET, httponly=True, samesite="Lax", max_age=60 * 60 * 24 * 365)
+    return resp
+
+
+@app.route("/api/logout", methods=["POST", "OPTIONS"], strict_slashes=False)
+def logout_api():
+    resp = make_response("", 204)
+    resp.delete_cookie("gastos_pin")
+    return resp
 
 
 def _validate_expense_data(data):
@@ -245,8 +300,10 @@ def expense_detail(expense_id):
 
 def _resolve_export_range(period, month_str):
     """Devuelve (start_date, end_date, label) calendario para mensual, trimestral o anual."""
-    if period not in {"mensual", "trimestral", "anual"}:
+    if period not in {"mensual", "trimestral", "anual", "todo"}:
         raise ValueError("periodo invalido")
+    if period == "todo":
+        return "0000-01-01", "9999-12-31", "historial"
     try:
         dt = datetime.strptime(month_str, "%Y-%m")
     except (TypeError, ValueError):
@@ -644,6 +701,14 @@ def budgets():
                 "SELECT category, amount FROM budgets WHERE month=? ORDER BY category COLLATE NOCASE",
                 (month,),
             ).fetchall()
+            if not rows:
+                # Sin presupuestos en este mes: arrastrar los del mes anterior más reciente
+                prev = conn.execute("SELECT MAX(month) AS m FROM budgets WHERE month < ?", (month,)).fetchone()
+                if prev and prev["m"]:
+                    rows = conn.execute(
+                        "SELECT category, amount FROM budgets WHERE month=? ORDER BY category COLLATE NOCASE",
+                        (prev["m"],),
+                    ).fetchall()
             spent_rows = conn.execute(
                 "SELECT category, SUM(amount) AS total FROM expenses WHERE date LIKE ? GROUP BY category",
                 (month + "-%",),
@@ -693,6 +758,57 @@ def budgets():
                     (category, month, amount, now),
                 )
     return jsonify({"month": month, "saved": len(parsed)})
+
+
+@app.route("/api/months", methods=["GET", "OPTIONS"], strict_slashes=False)
+def months_with_data():
+    """Meses que ya tienen gastos o presupuestos, para que el selector nunca pierda datos."""
+    with db_session() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT substr(date, 1, 7) AS m FROM expenses "
+            "UNION SELECT DISTINCT month FROM budgets"
+        ).fetchall()
+    return jsonify({"months": sorted(r["m"] for r in rows if r["m"])})
+
+
+@app.route("/api/backup", methods=["GET", "OPTIONS"], strict_slashes=False)
+def backup_export():
+    with db_session() as conn:
+        data = {}
+        for table in ("categories", "expenses", "recurring_expenses", "recurring_payments", "budgets"):
+            rows = conn.execute(f"SELECT * FROM {table}").fetchall()
+            data[table] = [dict(r) for r in rows]
+    data["exported_at"] = datetime.now().isoformat()
+    return jsonify(data)
+
+
+@app.route("/api/backup/restore", methods=["POST", "OPTIONS"], strict_slashes=False)
+def backup_restore():
+    payload = request.get_json(force=True, silent=True) or {}
+    required = {"categories", "expenses", "recurring_expenses", "recurring_payments", "budgets"}
+    if not required.issubset(payload.keys()):
+        return jsonify({"error": "respaldo invalido"}), 400
+    with db_session() as conn:
+        conn.execute("DELETE FROM recurring_payments")
+        conn.execute("DELETE FROM recurring_expenses")
+        conn.execute("DELETE FROM budgets")
+        conn.execute("DELETE FROM expenses")
+        conn.execute("DELETE FROM categories")
+        for r in payload.get("categories", []):
+            conn.execute("INSERT INTO categories (id,name,created_at) VALUES (?,?,?)", (r.get("id"), r["name"], r.get("created_at", datetime.now().isoformat())))
+        for r in payload.get("expenses", []):
+            conn.execute("INSERT INTO expenses (id,amount,category,note,date,created_at,payment_method) VALUES (?,?,?,?,?,?,?)",
+                         (r.get("id"), r["amount"], r["category"], r.get("note",""), r["date"], r.get("created_at", datetime.now().isoformat()), r.get("payment_method","debito")))
+        for r in payload.get("recurring_expenses", []):
+            conn.execute("INSERT INTO recurring_expenses (id,name,amount,frequency,active,created_at,category,payment_method) VALUES (?,?,?,?,?,?,?,?)",
+                         (r.get("id"), r["name"], r["amount"], r.get("frequency","Mensual"), r.get("active",1), r.get("created_at", datetime.now().isoformat()), r.get("category","Recurrente"), r.get("payment_method","debito")))
+        for r in payload.get("recurring_payments", []):
+            conn.execute("INSERT INTO recurring_payments (id,recurring_id,month,paid,paid_at,expense_id) VALUES (?,?,?,?,?,?)",
+                         (r.get("id"), r["recurring_id"], r["month"], r.get("paid",1), r.get("paid_at", datetime.now().isoformat()), r.get("expense_id")))
+        for r in payload.get("budgets", []):
+            conn.execute("INSERT INTO budgets (id,category,month,amount,created_at) VALUES (?,?,?,?,?)",
+                         (r.get("id"), r["category"], r["month"], r["amount"], r.get("created_at", datetime.now().isoformat())))
+    return jsonify({"ok": True})
 
 
 @app.route("/api/trend", methods=["GET", "OPTIONS"], strict_slashes=False)
@@ -868,4 +984,5 @@ def pay_recurring(recurring_id):
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=True)
+    debug = os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true", "yes")
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=debug)

@@ -1,0 +1,939 @@
+import { useEffect, useRef, useState } from "react";
+import { MetalFx, MetalText } from "metal-fx";
+
+// Tipografía de títulos de sección, igual que .panel-title en style.css
+const TITLE_FONT = '500 13px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
+/* ---------- helpers (los mismos de app.js) ---------- */
+const API = "/api";
+const fmtCLPNumber = (n) => new Intl.NumberFormat("es-CL").format(n || 0);
+const fmtCLP = (n) => `$${fmtCLPNumber(n)} CLP`;
+const money = (v) => parseInt(String(v || "").replace(/\D/g, ""), 10) || 0;
+const chip = (m) => (m === "credito" ? "Crédito" : "Débito");
+const localYearMonth = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+const monthName = (ym) => {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("es-CL", { month: "long", year: "numeric" });
+};
+const pref = (k) => {
+  try { return localStorage.getItem("gastos:" + k); } catch { return null; }
+};
+const savePref = (k, v) => {
+  try { localStorage.setItem("gastos:" + k, v); } catch {}
+};
+
+// El toast vive en App; api() lo dispara desde aquí (mismo flujo que app.js).
+let toastHandler = null;
+function showToast(msg, action) {
+  if (toastHandler) toastHandler(msg, action);
+}
+async function api(path, opts = {}) {
+  const r = await fetch(`${API}${path}`, {
+    headers: { "Content-Type": "application/json", ...opts.headers },
+    ...opts,
+  });
+  if (!r.ok) {
+    const b = await r.json().catch(() => ({}));
+    const e = new Error(b.error || `error ${r.status}`);
+    showToast(e.message);
+    throw e;
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+const formatMoneyInput = (e) => {
+  e.target.value = e.target.value.trim() ? money(e.target.value).toLocaleString("es-CL") : "";
+};
+
+const IconEdit = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+    <path d="m15 5 4 4" />
+  </svg>
+);
+const IconX = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </svg>
+);
+
+/* ---------- gráficos canvas ---------- */
+function Donut({ summary, month }) {
+  const canvasRef = useRef(null);
+  const cats = summary?.categories || [];
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !cats.length || !summary?.total) return;
+    const ctx = canvas.getContext("2d");
+    const z = 240;
+    const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+    canvas.width = canvas.height = z * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cx = 120, cy = 120, r = 104, lw = 16;
+    ctx.clearRect(0, 0, z, z);
+    ctx.lineWidth = lw;
+    let start = -Math.PI / 2;
+    cats.forEach((c, i) => {
+      const a = (c.total / summary.total) * Math.PI * 2;
+      const gap = Math.min(0.03, a / 4);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, start + gap, start + a - gap);
+      ctx.strokeStyle = i ? "#566074" : "#e5484d";
+      ctx.stroke();
+      start += a;
+    });
+  }, [summary, cats]);
+  return (
+    <>
+      <div className="chart-wrap" role="region" aria-label="Gastos por categoría del mes">
+        <canvas id="pieChart" ref={canvasRef} width="280" height="280" hidden={!cats.length} />
+      </div>
+      <div id="chartEmpty" className="empty" hidden={!!cats.length}>
+        {cats.length ? "" : `Nada registrado en ${monthName(month)}.`}
+      </div>
+      <div id="categoryList" className="category-list">
+        {cats.map((c, i) => {
+          const color = i ? "#566074" : "#e5484d";
+          return (
+            <div className="category-item" key={c.category}>
+              <span className="category-name">
+                <span className="category-dot" style={{ background: color }} />
+                {c.category}{" "}
+                <span className={`expense-keycap${c.payment_method === "credito" ? " expense-keycap--credito" : ""}`}>
+                  {chip(c.payment_method)}
+                </span>
+              </span>
+              <span className="category-total">
+                {fmtCLP(c.total)}
+                <span className="category-pct">{Math.round((c.total / summary.total) * 100)}%</span>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function TrendChart({ trend }) {
+  const canvasRef = useRef(null);
+  const months = trend?.months || [];
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !months.length) return;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.clientWidth || 640;
+    const h = 180;
+    const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const max = Math.max(trend.max || 0, 1);
+    const grid = 6;
+    const labels = [];
+    for (let g = 0; g <= grid; g++) labels.push(fmtCLPNumber(Math.round((max * g) / grid)));
+    const padL = Math.max(24, Math.max(...labels.map((s) => s.length)) * 6 + 14);
+    const padR = 16, padTop = 24, padBottom = 30;
+    const plotH = h - padTop - padBottom;
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillStyle = "rgba(238,240,245,0.05)";
+    for (let g = 0; g <= grid; g++) ctx.fillRect(0, padTop + (plotH * g) / grid, w, 1);
+    ctx.fillStyle = "#7a8296";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let g = 0; g <= grid; g++) ctx.fillText(labels[grid - g], padL - 8, padTop + (plotH * g) / grid);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    const gap = 10;
+    const barW = (w - padL - padR - gap * (months.length - 1)) / months.length;
+    months.forEach((m, i) => {
+      const x = padL + i * (barW + gap);
+      const bh = Math.max(2, (m.total / max) * plotH);
+      const y = padTop + plotH - bh;
+      ctx.fillStyle = i === months.length - 1 ? "#e5484d" : "#2f3545";
+      ctx.fillRect(x, y, barW, bh);
+      ctx.fillStyle = "#7a8296";
+      ctx.fillText(
+        new Date(m.month + "-01T00:00:00").toLocaleDateString("es-CL", { month: "short" }),
+        x + barW / 2,
+        h - 10
+      );
+      if (m.total) {
+        const lbl = fmtCLPNumber(m.total);
+        if (lbl.length * 6 <= barW + gap - 4) {
+          ctx.fillStyle = "#a3a9b8";
+          ctx.fillText(lbl, x + barW / 2, y - 6);
+        }
+      }
+    });
+  }, [trend, months]);
+  return (
+    <div className="trend-wrap">
+      <canvas id="trendChart" ref={canvasRef} width="640" height="180" role="img" aria-label="Gasto de los últimos 6 meses" />
+    </div>
+  );
+}
+
+/* ---------- app ---------- */
+const TABS = [
+  ["desglose", "Desglose", "panel-desglose"],
+  ["agregar", "Agregar", "panel-agregar"],
+  ["recurrentes", "Recurrentes", "panel-recurrentes"],
+  ["total", "Total", "panel-total"],
+];
+
+export default function App() {
+  const [currentMonth, setCurrentMonth] = useState(localYearMonth());
+  const [reloadKey, setReloadKey] = useState(0);
+  const [months, setMonths] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [expenses, setExpenses] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [budgets, setBudgets] = useState({ items: [] });
+  const [trend, setTrend] = useState({ months: [], max: 0 });
+  const [recurring, setRecurring] = useState([]);
+  const [tab, setTab] = useState("desglose");
+  const [toast, setToast] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [budgetValues, setBudgetValues] = useState(null);
+  const [catOpen, setCatOpen] = useState(false);
+  const [expCat, setExpCat] = useState("");
+  const [expPM, setExpPM] = useState("debito");
+  const [paying, setPaying] = useState([]);
+  const [busy, setBusy] = useState("");
+
+  const toastTimer = useRef();
+  const amountRef = useRef();
+  const editRef = useRef();
+  const budgetRef = useRef();
+  const catRef = useRef();
+  const fileRef = useRef();
+
+  const showToastNow = (msg, action) => {
+    clearTimeout(toastTimer.current);
+    setToast({ msg, action });
+    toastTimer.current = setTimeout(() => setToast(null), action ? 6000 : 2400);
+  };
+  toastHandler = showToastNow; // api() lo usa para reportar errores
+
+  const refresh = () => setReloadKey((k) => k + 1);
+
+  // meses con datos (una vez)
+  useEffect(() => {
+    (async () => {
+      const set = new Set();
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date();
+        d.setMonth(d.getMonth() - i, 1);
+        set.add(localYearMonth(d));
+      }
+      try {
+        const r = await api("/months");
+        (r.months || []).forEach((m) => set.add(m));
+      } catch {}
+      setMonths([...set].sort().reverse());
+    })();
+  }, []);
+
+  // categorías + preferencias del formulario (una vez)
+  useEffect(() => {
+    api("/categories")
+      .then((cs) => {
+        setCategories(cs);
+        const c = pref("lastCategory");
+        setExpCat(c && cs.some((x) => x.name === c) ? c : cs[0]?.name || "");
+        const p = pref("lastPM");
+        setExpPM(p === "credito" ? "credito" : "debito");
+      })
+      .catch(() => {});
+  }, []);
+
+  // datos del mes (mes nuevo o refresh tras una mutación)
+  useEffect(() => {
+    api(`/expenses?month=${currentMonth}`).then(setExpenses).catch(() => {});
+    api(`/summary?month=${currentMonth}`).then(setSummary).catch(() => {});
+    api(`/budgets?month=${currentMonth}`).then(setBudgets).catch(() => {});
+    api(`/trend?months=6&month=${currentMonth}`).then(setTrend).catch(() => {});
+    api(`/recurring?month=${currentMonth}`).then(setRecurring).catch(() => {});
+  }, [currentMonth, reloadKey]);
+
+  // foco al abrir la pestaña Agregar
+  useEffect(() => {
+    if (tab === "agregar") amountRef.current?.focus();
+  }, [tab]);
+
+  // diálogos nativos
+  useEffect(() => {
+    const d = editRef.current;
+    if (edit && d && !d.open) d.showModal();
+  }, [edit]);
+  useEffect(() => {
+    const d = budgetRef.current;
+    if (budgetValues && d && !d.open) d.showModal();
+  }, [budgetValues]);
+  useEffect(() => {
+    const d = catRef.current;
+    if (catOpen && d && !d.open) d.showModal();
+  }, [catOpen]);
+
+  /* ----- acciones ----- */
+  async function addExpense(e) {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const p = {
+      amount: money(f.get("amount")),
+      category: f.get("category"),
+      note: f.get("note"),
+      date: f.get("date"),
+      payment_method: f.get("paymentMethod"),
+    };
+    if (!p.amount) return showToast("Ingresa un monto mayor a 0");
+    let x;
+    try {
+      x = await api("/expenses", { method: "POST", body: JSON.stringify(p) });
+    } catch {
+      return;
+    }
+    savePref("lastCategory", p.category);
+    savePref("lastPM", p.payment_method);
+    setCurrentMonth(x.date.slice(0, 7));
+    e.target.elements.amount.value = "";
+    e.target.elements.note.value = "";
+    showToast("Gasto guardado");
+    e.target.elements.amount.focus();
+    refresh();
+  }
+
+  async function addRecurring(e) {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const p = {
+      name: (f.get("name") || "").trim(),
+      amount: money(f.get("amount")),
+      frequency: f.get("frequency"),
+      category: f.get("category"),
+      payment_method: f.get("paymentMethod") || "debito",
+    };
+    if (!p.name || !p.amount) return showToast("Completa nombre y monto");
+    try {
+      await api("/recurring", { method: "POST", body: JSON.stringify(p) });
+    } catch {
+      return;
+    }
+    e.target.reset();
+    showToast("Recurrente guardado");
+    refresh();
+  }
+
+  async function togglePay(id, paid) {
+    setPaying((p) => [...p, id]);
+    try {
+      await api(`/recurring/${id}/pay`, { method: "POST", body: JSON.stringify({ month: currentMonth, paid }) });
+      showToast(paid ? "Marcado como pagado" : "Pago desmarcado");
+      refresh();
+    } catch {
+      setRecurring((xs) => [...xs]); // revierte el checkbox visual
+    } finally {
+      setPaying((p) => p.filter((x) => x !== id));
+    }
+  }
+
+  async function deleteExpense(e) {
+    try {
+      await api(`/expenses/${e.id}`, { method: "DELETE" });
+    } catch {
+      return;
+    }
+    showToast("Gasto eliminado", () => restoreExpense(e));
+    refresh();
+  }
+  async function restoreExpense(e) {
+    try {
+      await api("/expenses", {
+        method: "POST",
+        body: JSON.stringify({ amount: e.amount, category: e.category, note: e.note, date: e.date, payment_method: e.payment_method }),
+      });
+      showToast("Gasto restaurado");
+      refresh();
+    } catch {}
+  }
+  async function deleteRecurring(id) {
+    if (!confirm("¿Eliminar este gasto recurrente?")) return;
+    try {
+      await api(`/recurring/${id}`, { method: "DELETE" });
+    } catch {
+      return;
+    }
+    showToast("Recurrente eliminado");
+    refresh();
+  }
+
+  async function openBudgets() {
+    try {
+      const b = await api(`/budgets?month=${currentMonth}`);
+      const cur = {};
+      b.items.forEach((i) => (cur[i.category] = i.amount));
+      setBudgetValues(cur);
+    } catch {}
+  }
+  async function saveBudgets(e) {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const items = categories.map((c) => ({ category: c.name, amount: money(f.get(c.name)) }));
+    try {
+      await api("/budgets", { method: "PUT", body: JSON.stringify({ month: currentMonth, items }) });
+    } catch {
+      return;
+    }
+    budgetRef.current?.close();
+    setBudgetValues(null);
+    showToast("Presupuestos guardados");
+    refresh();
+  }
+
+  async function saveEdit(e) {
+    e.preventDefault();
+    const p = Object.fromEntries(new FormData(e.target));
+    p.amount = money(p.amount);
+    try {
+      const p2 = { method: "PUT", body: JSON.stringify(p) };
+      if (edit.type === "expense") await api(`/expenses/${edit.item.id}`, p2);
+      else await api(`/recurring/${edit.item.id}`, p2);
+    } catch {
+      return;
+    }
+    editRef.current?.close();
+    setEdit(null);
+    showToast("Cambios guardados");
+    refresh();
+  }
+
+  async function renameCategory(c) {
+    const n = prompt("Nuevo nombre", c.name);
+    if (!n) return;
+    try {
+      await api(`/categories/${c.id}`, { method: "PUT", body: JSON.stringify({ name: n }) });
+    } catch {
+      return;
+    }
+    api("/categories").then(setCategories).catch(() => {});
+    refresh();
+  }
+  async function removeCategory(c) {
+    if (!confirm(`¿Eliminar ${c.name}?`)) return;
+    try {
+      await api(`/categories/${c.id}`, { method: "DELETE" });
+    } catch {
+      return;
+    }
+    api("/categories").then(setCategories).catch(() => {});
+  }
+  async function addCategory(e) {
+    e.preventDefault();
+    const i = e.target.elements.newCategory;
+    if (!i.value.trim()) return;
+    try {
+      await api("/categories", { method: "POST", body: JSON.stringify({ name: i.value }) });
+    } catch {
+      return;
+    }
+    i.value = "";
+    api("/categories").then(setCategories).catch(() => {});
+  }
+
+  async function exportExcel(period) {
+    setBusy(period);
+    try {
+      const r = await fetch(`${API}/export?period=${period}&month=${currentMonth}`);
+      if (!r.ok) throw Error("No se pudo exportar");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await r.blob());
+      a.download = `gastos-${period === "todo" ? "historial" : currentMonth}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (e) {
+      showToast(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function downloadBackup() {
+    setBusy("backup");
+    try {
+      const r = await fetch(`${API}/backup`);
+      if (!r.ok) throw Error("No se pudo descargar");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await r.blob());
+      a.download = `gastos-respaldo-${localYearMonth()}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast("Respaldo descargado");
+    } catch (e) {
+      showToast(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function restoreBackup(file) {
+    if (!file || !confirm("Esto reemplazará todos los datos actuales. ¿Continuar?")) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const r = await fetch(`${API}/backup/restore`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!r.ok) {
+        const b = await r.json().catch(() => ({}));
+        throw Error(b.error || "No se pudo restaurar");
+      }
+      showToast("Respaldo restaurado");
+      api("/categories").then(setCategories).catch(() => {});
+      refresh();
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
+
+  /* ----- derivados ----- */
+  const total = summary?.total || 0;
+  const prev = summary?.prev_month;
+  const cats = summary?.categories || [];
+  const today = `${localYearMonth()}-${String(new Date().getDate()).padStart(2, "0")}`;
+
+  const panelCls = (id) => `tab-panel${tab === id ? "" : " hidden"}`;
+
+  return (
+    <>
+      <header className="shell">
+        <div className="header-row">
+          <div className="month-picker">
+            <label htmlFor="monthSelect">Mes</label>
+            <select id="monthSelect" name="month" value={currentMonth} onChange={(e) => setCurrentMonth(e.target.value)}>
+              {months.map((v) => (
+                <option key={v} value={v}>
+                  {new Date(v + "-01T00:00:00").toLocaleDateString("es-CL", { year: "numeric", month: "long" })}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="total">
+            <span className="total-label">Total del mes</span>
+            <span className="total-amount" id="totalAmount">{fmtCLP(total)}</span>
+          </div>
+        </div>
+      </header>
+
+      <nav className="tabs shell" role="tablist" aria-label="Secciones">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            className="tab"
+            role="tab"
+            id={`tab-${id}`}
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <main className="shell">
+        {/* ---------- Desglose ---------- */}
+        <section id="panel-desglose" className={panelCls("desglose")} aria-labelledby="tab-desglose">
+          <h2 className="panel-title"><MetalText font={TITLE_FONT} color="#7a8296" theme="dark">División por categoría</MetalText></h2>
+          <Donut summary={summary} month={currentMonth} />
+          <h3 className="panel-title section-subtitle">Presupuesto</h3>
+          <div id="budgetEmpty" className="empty" hidden={budgets.items.length > 0}>
+            Sin presupuestos definidos este mes.
+          </div>
+          <div id="budgetList" className="budget-list">
+            {budgets.items.map((it) => {
+              const over = it.spent > it.amount;
+              const pct = Math.min(100, Math.round(it.amount ? (it.spent / it.amount) * 100 : 0));
+              return (
+                <div className={`budget-item${over ? " budget-item--over" : ""}`} key={it.category}>
+                  <div className="budget-head">
+                    <span className="budget-name">{it.category}</span>
+                    <span className="budget-figures">${fmtCLPNumber(it.spent)} / ${fmtCLPNumber(it.amount)}</span>
+                  </div>
+                  <div className="budget-bar">
+                    <span className="budget-fill" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="budget-meta">
+                    {over ? `Excedido en ${fmtCLP(it.spent - it.amount)}` : `Quedan ${fmtCLP(it.remaining)}`}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <button type="button" id="editBudgets" className="btn btn--ghost budget-edit" onClick={openBudgets}>
+            Definir presupuestos
+          </button>
+        </section>
+
+        {/* ---------- Recurrentes ---------- */}
+        <section id="panel-recurrentes" className={panelCls("recurrentes")} aria-labelledby="tab-recurrentes">
+          <h2 className="panel-title"><MetalText font={TITLE_FONT} color="#7a8296" theme="dark">Gastos recurrentes</MetalText></h2>
+          <form id="recurringForm" className="field-group" noValidate onSubmit={addRecurring}>
+            <div className="field">
+              <label htmlFor="recName">Nombre</label>
+              <input type="text" id="recName" name="name" required placeholder="Ej. Agua" />
+            </div>
+            <div className="field">
+              <label htmlFor="recAmount">Monto (CLP)</label>
+              <input type="text" id="recAmount" name="amount" inputMode="numeric" required placeholder="0" onChange={formatMoneyInput} />
+            </div>
+            <div className="field">
+              <label htmlFor="recFrequency">Frecuencia</label>
+              <select id="recFrequency" name="frequency">
+                <option>Mensual</option>
+                <option>Trimestral</option>
+                <option>Anual</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="recCategory">Categoría</label>
+              <select id="recCategory" name="category">
+                {categories.map((c) => (
+                  <option key={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="recPaymentMethod">Pago con</label>
+              <select id="recPaymentMethod" name="paymentMethod">
+                <option value="debito">Débito</option>
+                <option value="credito">Crédito</option>
+              </select>
+            </div>
+            <button type="submit" className="btn btn--primary btn--small">
+              Agregar recurrente
+            </button>
+          </form>
+          <div id="recurringEmpty" className="empty" hidden={recurring.length > 0}>
+            No hay gastos recurrentes este mes.
+          </div>
+          <ul id="recurringList" className="recurring-list">
+            {recurring.map((x) => (
+              <li className="recurring-row" key={x.id}>
+                <div className="recurring-info">
+                  <span className="recurring-name">{x.name}</span>
+                  <span className="recurring-meta">
+                    {`${x.frequency} · ${x.category} · ${chip(x.payment_method)}${x.covered_other_month ? ` · Cubierto en ${x.paid_month}` : ""}`}
+                  </span>
+                </div>
+                <span className="recurring-amount">{fmtCLP(x.amount)}</span>
+                <label className="recurring-toggle">
+                  <input
+                    type="checkbox"
+                    className="recurring-checkbox"
+                    checked={!!x.paid}
+                    disabled={x.covered_other_month || paying.includes(x.id)}
+                    onChange={(e) => togglePay(x.id, e.target.checked)}
+                  />
+                  <span className="recurring-label">Pagado</span>
+                </label>
+                <button className="btn btn--edit-recurring" aria-label="Editar recurrente" onClick={() => setEdit({ type: "recurring", item: x })}>
+                  <IconEdit />
+                </button>
+                <button className="btn btn--delete-recurring" aria-label="Eliminar recurrente" onClick={() => deleteRecurring(x.id)}>
+                  <IconX />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* ---------- Agregar ---------- */}
+        <section id="panel-agregar" className={panelCls("agregar")} aria-labelledby="tab-agregar">
+          <h2 className="panel-title"><MetalText font={TITLE_FONT} color="#7a8296" theme="dark">Agregar gasto</MetalText></h2>
+          <form id="expenseForm" noValidate onSubmit={addExpense}>
+            <div className="field">
+              <label htmlFor="amount">Monto (CLP)</label>
+              <input type="text" id="amount" name="amount" inputmode="numeric" required placeholder="0" ref={amountRef} onChange={formatMoneyInput} />
+            </div>
+            <div className="field">
+              <label htmlFor="category">Categoría</label>
+              <select id="category" name="category" value={expCat} onChange={(e) => setExpCat(e.target.value)}>
+                {categories.map((c) => (
+                  <option key={c.id}>{c.name}</option>
+                ))}
+              </select>
+              <button type="button" id="manageCategories" className="text-action" onClick={() => setCatOpen(true)}>
+                Gestionar categorías
+              </button>
+            </div>
+            <div className="field">
+              <label htmlFor="paymentMethod">Pago con</label>
+              <select id="paymentMethod" name="paymentMethod" value={expPM} onChange={(e) => setExpPM(e.target.value)}>
+                <option value="debito">Débito</option>
+                <option value="credito">Crédito</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="date">Fecha</label>
+              <input type="date" id="date" name="date" required defaultValue={today} />
+            </div>
+            <div className="field">
+              <label htmlFor="note">Nota</label>
+              <input type="text" id="note" name="note" placeholder="En qué gastaste" />
+            </div>
+            {/* El contrato de metal-fx: la superficie visible es el wrapper (el hijo queda transparent) */}
+            <MetalFx preset="silver" theme="dark" disableGlow style={{ width: "100%", background: "var(--color-accent)" }}>
+              <button type="submit" className="btn btn--primary">
+                Guardar gasto
+              </button>
+            </MetalFx>
+          </form>
+        </section>
+
+        {/* ---------- Total ---------- */}
+        <section id="panel-total" className={panelCls("total")} aria-labelledby="tab-total">
+          <h2 className="panel-title"><MetalText font={TITLE_FONT} color="#7a8296" theme="dark">Resumen del mes</MetalText></h2>
+          <div className="stat-row">
+            <div className="stat-card stat-card--primary">
+              <span className="stat-label">Total gastado</span>
+              <span className="stat-figure" id="statTotal">
+                <span className="stat-number">${fmtCLPNumber(total)}</span> <span className="stat-unit">CLP</span>
+              </span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-label">Cantidad de gastos</span>
+              <span className="stat-figure" id="statCount">{expenses.length}</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-label">Débito</span>
+              <span className="stat-figure" id="statDebit">{fmtCLP(summary?.by_payment_method?.debito)}</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-label">Crédito</span>
+              <span className="stat-figure" id="statCredit">{fmtCLP(summary?.by_payment_method?.credito)}</span>
+            </div>
+          </div>
+          <p id="monthComparison" className="comparison" hidden={!prev?.total}>
+            {prev?.total
+              ? `${prev.diff >= 0 ? "+" : ""}${fmtCLP(prev.diff)} · ${prev.pct >= 0 ? "+" : ""}${Math.round(prev.pct * 100)}% vs ${prev.month}`
+              : ""}
+          </p>
+          <h3 className="panel-title section-subtitle">Últimos 6 meses</h3>
+          <TrendChart trend={trend} />
+          <div className="export-bar" role="group" aria-label="Exportar a Excel">
+            <span className="export-label">Exportar Excel (.xlsx)</span>
+            <div className="export-actions">
+              {["mensual", "trimestral", "anual", "todo"].map((p) => (
+                <button key={p} type="button" className="btn btn--ghost" disabled={busy === p} onClick={() => exportExcel(p)}>
+                  {p === "todo" ? "Todo" : p[0].toUpperCase() + p.slice(1)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="export-bar" role="group" aria-label="Respaldo">
+            <span className="export-label">Respaldo de datos</span>
+            <div className="export-actions export-actions--two">
+              <button type="button" className="btn btn--ghost" id="backupDownload" disabled={busy === "backup"} onClick={downloadBackup}>
+                Descargar
+              </button>
+              <button type="button" className="btn btn--ghost" id="backupRestore" disabled={busy === "backup"} onClick={() => fileRef.current?.click()}>
+                Restaurar
+              </button>
+            </div>
+            <input
+              type="file"
+              id="backupFile"
+              accept="application/json,.json"
+              hidden
+              ref={fileRef}
+              onChange={(e) => {
+                restoreBackup(e.target.files[0]);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          <div id="totalEmpty" className="empty" hidden={expenses.length > 0}>
+            {expenses.length ? "" : `Nada registrado en ${monthName(currentMonth)}.`}
+          </div>
+          <h3 className="panel-title section-subtitle" id="movementsTitle" hidden={!expenses.length}>
+            Movimientos
+          </h3>
+          <ul id="expenseList" className="expense-list">
+            {expenses.map((e) => (
+              <li className="expense-row" key={`${e.id}-${e.date}`}>
+                <div className="expense-main">
+                  <span className="expense-note">{e.note || "—"}</span>
+                  <div className="expense-meta">
+                    <span className="expense-date">{e.date}</span>
+                    <span className="expense-category">{e.category}</span>
+                    <span className={`expense-keycap${e.payment_method === "credito" ? " expense-keycap--credito" : ""}`}>
+                      {chip(e.payment_method)}
+                    </span>
+                  </div>
+                </div>
+                <span className="expense-amount">{fmtCLP(e.amount)}</span>
+                <button className="btn btn--edit" aria-label="Editar gasto" onClick={() => setEdit({ type: "expense", item: e })}>
+                  <IconEdit />
+                </button>
+                <button className="btn btn--delete" aria-label="Eliminar gasto" onClick={() => deleteExpense(e)}>
+                  <IconX />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </main>
+
+      {/* ---------- toast ---------- */}
+      <div id="toast" className="toast" hidden={!toast} role="alert">
+        {toast?.msg}
+        {toast?.action && (
+          <button type="button" className="toast-action" onClick={() => { clearTimeout(toastTimer.current); setToast(null); toast.action(); }}>
+            Deshacer
+          </button>
+        )}
+      </div>
+
+      {/* ---------- diálogo editar ---------- */}
+      <dialog id="editDialog" className="modal" ref={editRef} onClose={() => setEdit(null)}>
+        <form id="editForm" method="dialog" noValidate onSubmit={saveEdit}>
+          <div className="modal-header">
+            <h2 id="editTitle">{!edit ? "Editar" : edit.type === "recurring" ? "Editar recurrente" : "Editar gasto"}</h2>
+            <button type="button" className="btn btn--delete" aria-label="Cerrar" onClick={() => editRef.current?.close()}>
+              <IconX />
+            </button>
+          </div>
+          <div id="editFields">
+          {edit && edit.type === "expense" && (
+            <>
+              <div className="field">
+                <label>Fecha</label>
+                <input type="date" name="date" defaultValue={edit.item.date} required />
+              </div>
+              <div className="field">
+                <label>Nota</label>
+                <input type="text" name="note" defaultValue={edit.item.note || ""} />
+              </div>
+            </>
+          )}
+          {edit && edit.type === "recurring" && (
+            <div className="field">
+              <label>Nombre</label>
+              <input type="text" name="name" defaultValue={edit.item.name} required />
+            </div>
+          )}
+          {edit && (
+            <>
+              <div className="field">
+                <label>Monto (CLP)</label>
+                <input type="text" name="amount" inputMode="numeric" defaultValue={fmtCLPNumber(edit.item.amount)} required />
+              </div>
+              <div className="field">
+                <label>Categoría</label>
+                <select name="category" defaultValue={edit.item.category}>
+                  {categories.map((c) => (
+                    <option key={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label>Pago con</label>
+                <select name="payment_method" defaultValue={edit.item.payment_method}>
+                  <option value="debito">Débito</option>
+                  <option value="credito">Crédito</option>
+                </select>
+              </div>
+            </>
+          )}
+          {edit?.type === "recurring" && (
+            <div className="field">
+              <label>Frecuencia</label>
+              <select name="frequency" defaultValue={edit.item.frequency}>
+                {["Mensual", "Trimestral", "Anual"].map((y) => (
+                  <option key={y}>{y}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn btn--ghost" onClick={() => editRef.current?.close()}>
+              Cancelar
+            </button>
+            <button type="submit" className="btn btn--primary">
+              Guardar cambios
+            </button>
+          </div>
+        </form>
+      </dialog>
+
+      {/* ---------- diálogo presupuestos ---------- */}
+      <dialog id="budgetDialog" className="modal" ref={budgetRef} onClose={() => setBudgetValues(null)}>
+        <form id="budgetForm" method="dialog" noValidate onSubmit={saveBudgets}>
+          <div className="modal-header">
+            <h2>Presupuesto del mes</h2>
+            <button type="button" className="btn btn--delete" aria-label="Cerrar" onClick={() => budgetRef.current?.close()}>
+              <IconX />
+            </button>
+          </div>
+          <div id="budgetFields">
+            {budgetValues &&
+              categories.map((c) => (
+                <div className="field" key={c.id}>
+                  <label>{c.name}</label>
+                  <input
+                    name={c.name}
+                    inputmode="numeric"
+                    defaultValue={budgetValues[c.name] ? fmtCLPNumber(budgetValues[c.name]) : ""}
+                    placeholder="Sin presupuesto"
+                    onChange={formatMoneyInput}
+                  />
+                </div>
+              ))}
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn btn--ghost" onClick={() => budgetRef.current?.close()}>
+              Cancelar
+            </button>
+            <button type="submit" className="btn btn--primary">
+              Guardar
+            </button>
+          </div>
+        </form>
+      </dialog>
+
+      {/* ---------- diálogo categorías ---------- */}
+      <dialog id="categoryDialog" className="modal" ref={catRef} onClose={() => setCatOpen(false)}>
+        <div className="modal-header">
+          <h2>Gestionar categorías</h2>
+          <button type="button" className="btn btn--delete" aria-label="Cerrar" onClick={() => catRef.current?.close()}>
+            <IconX />
+          </button>
+        </div>
+        <form id="categoryForm" className="inline-form" onSubmit={addCategory}>
+          <input id="newCategory" placeholder="Nueva categoría" />
+          <button className="btn btn--primary" type="submit">
+            Agregar
+          </button>
+        </form>
+        <ul id="categoryManager" className="category-manager">
+          {categories.map((c) => (
+            <li key={c.id}>
+              <span>{c.name}</span>
+              <span>
+                <button className="text-action" onClick={() => renameCategory(c)}>
+                  Renombrar
+                </button>
+                <button className="text-action" onClick={() => removeCategory(c)}>
+                  Eliminar
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </dialog>
+    </>
+  );
+}

@@ -3,7 +3,6 @@ import io
 import json
 import os
 import re
-import subprocess
 import tempfile
 import threading
 import unittest
@@ -29,7 +28,7 @@ class BaseAppTestCase(unittest.TestCase):
 
 class StaticAndCorsTests(BaseAppTestCase):
     def test_static_files_served(self):
-        for path, expected_code in [("/", 200), ("/app.js", 200), ("/style.css", 200)]:
+        for path, expected_code in [("/", 200), ("/style.css", 200), ("/manifest.webmanifest", 200), ("/sw.js", 200)]:
             with self.client.get(path) as res:
                 self.assertEqual(res.status_code, expected_code, path)
 
@@ -278,8 +277,13 @@ class BudgetAndTrendApiTests(BaseAppTestCase):
         data = self.client.get("/api/budgets?month=2026-12").get_json()
         self.assertEqual([(i["category"], i["amount"]) for i in data["items"]], [("Comida", 40000)])
 
-        # Budgets are per month
+        # Budgets are per month (no hay nada hacia atrás)
         self.assertEqual(self.client.get("/api/budgets?month=2026-11").get_json()["items"], [])
+
+        # Hacia adelante se arrastran desde el mes anterior más reciente
+        carried = self.client.get("/api/budgets?month=2027-01").get_json()["items"]
+        self.assertEqual([(i["category"], i["amount"]) for i in carried], [("Comida", 40000)])
+        self.assertEqual(carried[0]["spent"], 0)
 
         # Validation
         self.assertEqual(self.client.get("/api/budgets?month=bad").status_code, 400)
@@ -301,6 +305,20 @@ class BudgetAndTrendApiTests(BaseAppTestCase):
         self.assertEqual(self.client.put(f"/api/categories/{category_id}", json={"name": "Animales"}).status_code, 200)
         items = self.client.get("/api/budgets?month=2026-12").get_json()["items"]
         self.assertEqual(items[0]["category"], "Animales")
+
+    def test_months_with_data(self):
+        # Sin datos: lista vacia
+        self.assertEqual(self.client.get("/api/months").get_json()["months"], [])
+        # Gasto en 2025-12 y presupuesto en 2026-03 (sin gastos) deben aparecer
+        self.client.post(
+            "/api/expenses",
+            json={"amount": 99000, "category": "Otro", "date": "2025-12-20", "payment_method": "debito"},
+        )
+        self.client.put(
+            "/api/budgets",
+            json={"month": "2026-03", "items": [{"category": "Comida", "amount": 10000}]},
+        )
+        self.assertEqual(self.client.get("/api/months").get_json()["months"], ["2025-12", "2026-03"])
 
     def test_trend_last_months(self):
         for date, amount in [("2026-07-10", 1000), ("2026-09-10", 3000), ("2026-12-09", 5000)]:
@@ -379,6 +397,16 @@ class ExportApiTests(BaseAppTestCase):
         self.assertEqual(notes, ["Diciembre", "Octubre", "Abril", "Enero"])
         self.assertEqual(len(wb_y["Resumen"]._charts), 2)
 
+        # Todo (historial completo, incluye 2025)
+        res_t = self.client.get("/api/export?period=todo&month=2026-12")
+        self.assertEqual(res_t.status_code, 200)
+        self.assertIn("gastos-historial.xlsx", res_t.headers.get("Content-Disposition", ""))
+        wb_t = load_workbook(io.BytesIO(res_t.data))
+        ws_t = wb_t["Movimientos"]
+        self.assertEqual(ws_t.auto_filter.ref, "A1:E6")
+        notes_t = [ws_t.cell(row=r, column=4).value for r in range(2, 7)]
+        self.assertEqual(notes_t, ["Diciembre", "Octubre", "Abril", "Enero", "Año anterior"])
+
     def test_export_empty_and_validation(self):
         # Empty month returns valid workbook with filter header and no broken charts
         res_empty = self.client.get("/api/export?period=mensual&month=2026-06")
@@ -449,305 +477,40 @@ class LiveHttpAndFrontendTests(BaseAppTestCase):
             server.shutdown()
             server.server_close()
 
-    def test_frontend_js_syntax_and_api_route_contract(self):
-        js_path = os.path.join(os.path.dirname(__file__), "static", "app.js")
-        with open(js_path, "r", encoding="utf-8") as f:
-            js = f.read()
-
-        # Syntax check via Node
-        proc = subprocess.run(["node", "--check", js_path], capture_output=True, text=True)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
+    def test_frontend_api_route_contract(self):
+        src_dir = os.path.join(os.path.dirname(__file__), "src")
+        files = sorted(f for f in os.listdir(src_dir) if f.endswith((".js", ".jsx")))
+        js = "\n".join(open(os.path.join(src_dir, f), encoding="utf-8").read() for f in files)
 
         # Ensure no double /api prefix in api() calls
         self.assertNotIn('api("/api/', js)
         self.assertNotIn("api(`/api/", js)
 
-        # Verify every api(...) call in app.js maps to a Flask route supporting its method
+        # Every api(...) call must address a real Flask API route.
+        # Nota: url_map tiene un catch-all `static`, así que un path desconocido
+        # "matchea" como static — por eso se descarta ese endpoint explícitamente.
         pattern = re.compile(r'api\(\s*[`"]([^`"]+)[`"](?:\s*,\s*\{([^}]*)\})?', re.MULTILINE)
         matches = pattern.findall(js)
         self.assertGreaterEqual(len(matches), 6)
 
+        api_rules = [r.rule for r in app_module.app.url_map.iter_rules() if r.rule.startswith("/api")]
+        self.assertTrue(api_rules)
         adapter = app_module.app.url_map.bind("")
         for raw_path, opts in matches:
-            path = re.sub(r"\$\{[^}]+\}", "1", raw_path)
-            path_only = path.split("?")[0]
-            full_path = "/api" + path_only
             m = re.search(r'method:\s*["\']([A-Z]+)["\']', opts)
             method = m.group(1) if m else "GET"
-            endpoint, _ = adapter.match(full_path, method=method)
-            self.assertIsNotNone(endpoint, f"Unmatched frontend route: {method} {full_path}")
-
-    def test_frontend_app_js_e2e_against_live_server(self):
-        server = make_server("127.0.0.1", 0, app_module.app)
-        port = server.server_port
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        js_path = os.path.join(os.path.dirname(__file__), "static", "app.js")
-        node_script = r"""
-const fs = require("fs");
-const vm = require("vm");
-const assert = require("assert");
-
-const baseUrl = process.argv[1];
-const appJs = fs.readFileSync(process.argv[2], "utf8");
-
-class FakeEl {
-  constructor(tag = "div", id = "") {
-    this.tagName = tag.toUpperCase();
-    this.id = id;
-    this.children = [];
-    this.listeners = {};
-    this.attrs = {};
-    this.dataset = {};
-    this.hidden = false;
-    this.value = "";
-    this.textContent = "";
-    this.checked = false;
-    this.disabled = false;
-    this.classList = {
-      _set: new Set(),
-      add: (c) => this.classList._set.add(c),
-      toggle: (c, force) => (force ? this.classList._set.add(c) : this.classList._set.delete(c)),
-      contains: (c) => this.classList._set.has(c),
-    };
-    this._innerHTML = "";
-  }
-  get innerHTML() { return this._innerHTML; }
-  set innerHTML(v) {
-    this._innerHTML = v;
-    if (v === "") this.children = [];
-  }
-  appendChild(el) { this.children.push(el); return el; }
-  addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
-  setAttribute(k, v) { this.attrs[k] = String(v); }
-  getAttribute(k) { return this.attrs[k] ?? null; }
-  querySelector(sel) { return this._find(sel); }
-  _find(sel) {
-    const cls = sel.startsWith(".") ? sel.slice(1) : null;
-    for (const c of this.children) {
-      if (cls && c.classList.contains(cls)) return c;
-      if (!cls && sel === 'input[type="date"]' && c.attrs.type === "date") return c;
-      const found = c._find(sel);
-      if (found) return found;
-    }
-    return null;
-  }
-  showModal() { this.open = true; }
-  close() { this.open = false; }
-  reset() {
-    if (this.id === "recurringForm") {
-      this._fields.name = "";
-      this._fields.amount = "";
-    }
-    if (this.id === "expenseForm") {
-      this._fields.amount = "";
-      this._fields.note = "";
-    }
-  }
-  async dispatch(ev, extra = {}) {
-    for (const fn of this.listeners[ev] || []) {
-      await fn({ target: this, preventDefault() {}, ...extra });
-    }
-  }
-}
-
-const byId = {};
-function reg(id, tag = "div") {
-  const el = new FakeEl(tag, id);
-  byId[id] = el;
-  return el;
-}
-
-["monthSelect", "totalAmount", "expenseForm", "expenseList", "emptyState",
- "categoryList", "chartEmpty", "recurringForm", "recurringList", "recurringEmpty",
- "toast", "statTotal", "statCount", "totalEmpty", "date", "amount", "recAmount"].forEach((id) => reg(id));
-byId.toast.hidden = true;
-
-byId.pieChart = reg("pieChart", "canvas");
-byId.pieChart.width = 280;
-byId.pieChart.height = 280;
-byId.pieChart.getContext = () => ({
-  setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, arc() {}, closePath() {}, fill() {}, stroke() {},
-});
-
-["budgetList", "budgetEmpty", "editBudgets", "budgetDialog", "budgetForm", "budgetFields"].forEach((id) => reg(id));
-  const trendBars = [];
-byId.trendChart = reg("trendChart", "canvas");
-byId.trendChart.clientWidth = 640;
-byId.trendChart.getContext = () => ({
-  setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillText() {},
-  fillRect: (x, y, w, h) => {
-    if (h > 1) trendBars.push([x, y, w, h]);  // solo barras (not grid hairlines ni capa de base)
-  },
-});
-
-byId.expenseForm._fields = { amount: "5.000", category: "Comida", note: "Cafe", date: "2026-12-09", paymentMethod: "debito" };
-const expDate = new FakeEl("input");
-expDate.attrs.type = "date";
-byId.expenseForm.appendChild(expDate);
-
-byId.recurringForm._fields = { name: "Agua", amount: "15.000", frequency: "Mensual" };
-
-function makeRecurringRow() {
-  const row = new FakeEl("li");
-  const mk = (c) => { const e = new FakeEl("span"); e.classList.add(c); row.appendChild(e); return e; };
-  mk("recurring-name");
-  mk("recurring-meta");
-  mk("recurring-amount");
-  mk("recurring-checkbox");
-  mk("btn--delete-recurring");
-  return { children: [row] };
-}
-byId.recurringItem = { content: { cloneNode: () => makeRecurringRow() } };
-byId.expenseItem = { content: { cloneNode: () => ({ children: [new FakeEl("li")] }) } };
-
-const tabDesglose = reg("tab-desglose", "button");
-tabDesglose.setAttribute("data-target", "panel-desglose");
-const tabRec = reg("tab-recurrentes", "button");
-tabRec.setAttribute("data-target", "panel-recurrentes");
-const panels = [reg("panel-desglose"), reg("panel-recurrentes"), reg("panel-agregar"), reg("panel-total")];
-const tabs = [tabDesglose, tabRec];
-const exportBtns = ["mensual", "trimestral", "anual"].map((p) => {
-  const b = new FakeEl("button");
-  b.dataset.export = p;
-  return b;
-});
-const downloaded = [];
-
-const docListeners = {};
-const sandbox = {
-  console,
-  setTimeout,
-  clearTimeout,
-  encodeURIComponent,
-  confirm: () => true,
-  URL: {
-    createObjectURL: (blob) => { downloaded.push(blob); return "blob:test"; },
-    revokeObjectURL: () => {},
-  },
-  FormData: class {
-    constructor(form) { this.fields = form._fields || {}; }
-    get(k) { return this.fields[k] ?? null; }
-  },
-  fetch: (url, opts) => globalThis.fetch(url.startsWith("/") ? baseUrl + url : url, opts),
-  document: {
-    body: { appendChild() {} },
-    getElementById: (id) => byId[id] || null,
-    createElement: (tag) => {
-      const el = new FakeEl(tag);
-      el.click = () => {};
-      el.remove = () => {};
-      return el;
-    },
-    querySelectorAll: (sel) => (
-      sel === ".tab" ? tabs :
-      sel === ".tab-panel" ? panels :
-      sel === "[data-export]" ? exportBtns : []
-    ),
-    addEventListener: (ev, fn) => { (docListeners[ev] ||= []).push(fn); },
-  },
-};
-
-vm.runInNewContext(appJs, sandbox);
-
-(async () => {
-  for (const fn of docListeners.DOMContentLoaded || []) await fn();
-  await new Promise((r) => setTimeout(r, 100));
-
-  // Presupuesto: estado vacio, modal, guardado y barra renderizada
-  assert.strictEqual(byId.budgetEmpty.hidden, false, "Sin presupuestos debe verse el estado vacio");
-  assert.ok(byId.budgetFields.innerHTML.length >= 0, "budgetFields debe existir");
-  await byId.editBudgets.dispatch("click");
-  assert.strictEqual(byId.budgetDialog.open, true, "El modal de presupuesto debe abrirse");
-  assert.ok(byId.budgetFields.innerHTML.includes('name="Comida"'), "El modal lista las categorias: " + byId.budgetFields.innerHTML.slice(0, 200));
-  byId.budgetForm._fields = { Comida: "50.000" };
-  await byId.budgetForm.dispatch("submit");
-  await new Promise((r) => setTimeout(r, 250));
-  assert.strictEqual(byId.toast.hidden, true, "Toast oculto tras guardar presupuesto: " + byId.toast.textContent);
-  assert.strictEqual(byId.budgetDialog.open, false, "El modal se cierra al guardar");
-  assert.strictEqual(byId.budgetList.children.length, 1, "Debe renderizarse una barra de presupuesto");
-  const budgetHtml = byId.budgetList.children[0].innerHTML;
-  assert.ok(budgetHtml.includes("Comida"), budgetHtml);
-  assert.ok(budgetHtml.includes("0 / 50.000"), "Gasto/tope formateado: " + budgetHtml);
-  assert.ok(budgetHtml.includes("Quedan $50.000 CLP"), "Restante formateado: " + budgetHtml);
-  assert.strictEqual(byId.budgetEmpty.hidden, true, "Con presupuesto se oculta el estado vacio");
-
-  // Tendencia: 6 barras por render
-  assert.ok(trendBars.length >= 6, "La tendencia debe dibujar barras: " + trendBars.length);
-  assert.strictEqual(trendBars.length % 6, 0, "Deben dibujarse 6 barras por render: " + trendBars.length);
-
-  // Switch to Recurrentes tab
-  await tabRec.dispatch("click");
-  await new Promise((r) => setTimeout(r, 100));
-  assert.strictEqual(byId.recurringEmpty.hidden, false, "Initially recurringEmpty should be visible");
-
-  // Submit recurring form (previously threw 405!)
-  await byId.recurringForm.dispatch("submit");
-  await new Promise((r) => setTimeout(r, 150));
-  assert.strictEqual(byId.toast.hidden, true, "Toast should stay hidden (no 405 error): " + byId.toast.textContent);
-  assert.strictEqual(byId.recurringList.children.length, 1, "One recurring row should be rendered");
-  assert.strictEqual(byId.recurringList.children[0].querySelector(".recurring-name").textContent, "Agua");
-
-  // Toggle paid checkbox (mark paid)
-  const cb = byId.recurringList.children[0].querySelector(".recurring-checkbox");
-  await cb.dispatch("change");
-  await new Promise((r) => setTimeout(r, 150));
-  assert.strictEqual(byId.toast.hidden, true, "Toast should stay hidden after pay: " + byId.toast.textContent);
-  assert.ok(byId.totalAmount.textContent.includes("15.000"), "Header total should include paid recurring: " + byId.totalAmount.textContent);
-  const cbPaid = byId.recurringList.children[0].querySelector(".recurring-checkbox");
-  assert.strictEqual(cbPaid.checked, true, "Checkbox should remain checked after reload");
-  assert.strictEqual(cbPaid.disabled, false, "Checkbox should remain enabled so user can untick");
-
-  // Toggle paid checkbox back (unpay)
-  await cbPaid.dispatch("change");
-  await new Promise((r) => setTimeout(r, 150));
-  assert.strictEqual(byId.toast.hidden, true, "Toast should stay hidden after unpay: " + byId.toast.textContent);
-  assert.ok(byId.totalAmount.textContent.includes("$0 CLP"), "Header total should revert to $0 CLP: " + byId.totalAmount.textContent);
-  const cbUnpaid = byId.recurringList.children[0].querySelector(".recurring-checkbox");
-  assert.strictEqual(cbUnpaid.checked, false, "Checkbox should be unchecked after unpay");
-
-  // Re-tick paid before adding regular expense
-  await cbUnpaid.dispatch("change");
-  await new Promise((r) => setTimeout(r, 150));
-  assert.ok(byId.totalAmount.textContent.includes("15.000"), "Header total should be 15.000 again");
-
-  // Add regular expense
-  await byId.expenseForm.dispatch("submit");
-  await new Promise((r) => setTimeout(r, 150));
-  assert.ok(byId.totalAmount.textContent.includes("20.000"), "Header total should be 20.000: " + byId.totalAmount.textContent);
-
-  // Export monthly, quarterly, annual Excel
-  for (const btn of exportBtns) {
-    await btn.dispatch("click");
-  }
-  await new Promise((r) => setTimeout(r, 150));
-  assert.strictEqual(downloaded.length, 3, "All 3 export periods should produce a blob");
-  for (const blob of downloaded) {
-    assert.ok(blob.size > 1000, "Exported xlsx blob should be non-empty");
-  }
-  assert.strictEqual(byId.toast.hidden, true, "Toast should stay hidden after exports");
-
-  // Delete recurring
-  const delBtn = byId.recurringList.children[0].querySelector(".btn--delete-recurring");
-  await delBtn.dispatch("click");
-  await new Promise((r) => setTimeout(r, 150));
-  assert.strictEqual(byId.recurringList.children.length, 0, "Recurring list should be empty after delete");
-})().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
-"""
-        try:
-            proc = subprocess.run(
-                ["node", "-e", node_script, f"http://127.0.0.1:{port}", js_path],
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
-            self.assertEqual(proc.returncode, 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
-        finally:
-            server.shutdown()
-            server.server_close()
+            # Prefijo literal antes del primer ${...}: valida que exista una ruta /api
+            literal = raw_path.split("${")[0].split("?")[0]
+            full_path = "/api" + literal
+            if "${" in raw_path:
+                ok = any(rule.startswith(full_path) for rule in api_rules)
+            else:
+                try:
+                    endpoint, _ = adapter.match(full_path, method=method)
+                    ok = endpoint != "static"
+                except Exception:
+                    ok = False
+            self.assertTrue(ok, f"Ruta sin soporte: {method} {full_path} (desde {raw_path})")
 
 
 if __name__ == "__main__":

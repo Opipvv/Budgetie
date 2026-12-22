@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="108" fill="#0b0d14"/>
+  <circle cx="256" cy="256" r="132" fill="none" stroke="#2f3545" stroke-width="44"/>
+  <path d="M256 124a132 132 0 0 1 132 132" fill="none" stroke="#e5484d" stroke-width="44" stroke-linecap="round"/>
+  <circle cx="256" cy="256" r="72" fill="#0b0d14"/>
+  <text x="256" y="272" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="72" font-weight="500" fill="#eef0f5">$</text>
+</svg>

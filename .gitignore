@@ -2,3 +2,5 @@ expenses.db
 .venv/
 __pycache__/
 *.pyc
+node_modules/
+.hallmark/

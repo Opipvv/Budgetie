@@ -88,6 +88,9 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 - Anillo de 16px sobre canvas de 240px: una rebanada con acento, el resto en neutro `#566074`, separadas por un hueco angular; centro vacío (el total vive solo en el header).
 - Leyenda: punto de color igual a la rebanada, categoría y método de pago; a la derecha, monto y porcentaje apilados.
 
+### Gráfico de tendencia
+- Línea plateada (`--color-text-secondary`) con área sutil bajo la curva, puntos neutros `#566074` y último mes en acento; etiquetas de eje/valores en mono muted. La línea (no barras) se eligió para leer la evolución de 6 meses como una sola serie temporal.
+
 ### Keycap (chip Débito/Crédito)
 - Texto mono 11px, borde hairline, fondo surface, radio 6px.
 - Crédito: borde acento, texto acento, fondo `--color-accent-soft`.

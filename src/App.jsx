@@ -134,7 +134,7 @@ function TrendChart({ trend }) {
     const labels = [];
     for (let g = 0; g <= grid; g++) labels.push(fmtCLPNumber(Math.round((max * g) / grid)));
     const padL = Math.max(24, Math.max(...labels.map((s) => s.length)) * 6 + 14);
-    const padR = 16, padTop = 24, padBottom = 30;
+    const padR = 28, padTop = 24, padBottom = 30;
     const plotH = h - padTop - padBottom;
     ctx.clearRect(0, 0, w, h);
     ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -146,25 +146,47 @@ function TrendChart({ trend }) {
     for (let g = 0; g <= grid; g++) ctx.fillText(labels[grid - g], padL - 8, padTop + (plotH * g) / grid);
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    const gap = 10;
-    const barW = (w - padL - padR - gap * (months.length - 1)) / months.length;
-    months.forEach((m, i) => {
-      const x = padL + i * (barW + gap);
-      const bh = Math.max(2, (m.total / max) * plotH);
-      const y = padTop + plotH - bh;
-      ctx.fillStyle = i === months.length - 1 ? "#e5484d" : "#566074";
-      ctx.fillRect(x, y, barW, bh);
+    const plotW = w - padL - padR;
+    const baseY = padTop + plotH;
+    const step = months.length > 1 ? plotW / (months.length - 1) : 0;
+    const pts = months.map((m, i) => ({
+      x: padL + i * step,
+      y: baseY - (m.total / max) * plotH,
+      m,
+    }));
+    // area bajo la linea
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.lineTo(pts[pts.length - 1].x, baseY);
+    ctx.lineTo(pts[0].x, baseY);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(163,169,184,0.10)";
+    ctx.fill();
+    // linea + puntos (ultimo mes en acento)
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.strokeStyle = "#a3a9b8";
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.stroke();
+    pts.forEach((p, i) => {
+      const last = i === months.length - 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, last ? 4 : 3, 0, Math.PI * 2);
+      ctx.fillStyle = last ? "#e5484d" : "#566074";
+      ctx.fill();
       ctx.fillStyle = "#8b93a7";
       ctx.fillText(
-        new Date(m.month + "-01T00:00:00").toLocaleDateString("es-CL", { month: "short" }),
-        x + barW / 2,
+        new Date(p.m.month + "-01T00:00:00").toLocaleDateString("es-CL", { month: "short" }),
+        p.x,
         h - 10
       );
-      if (m.total) {
-        const lbl = fmtCLPNumber(m.total);
-        if (lbl.length * 6 <= barW + gap - 4) {
+      if (p.m.total) {
+        const lbl = fmtCLPNumber(p.m.total);
+        if (last || lbl.length * 6 <= step - 4) {
           ctx.fillStyle = "#a3a9b8";
-          ctx.fillText(lbl, x + barW / 2, y - 6);
+          ctx.fillText(lbl, p.x, p.y - 8);
         }
       }
     });
@@ -539,7 +561,7 @@ export default function App() {
           </div>
           <div className="total">
             <span className="total-label">Total del mes</span>
-            <span className="total-amount" id="totalAmount">{fmtCLP(total)}</span>
+            <span className="total-amount" id="totalAmount" aria-live="polite">{fmtCLP(total)}</span>
           </div>
         </div>
       </header>

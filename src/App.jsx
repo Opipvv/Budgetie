@@ -224,6 +224,8 @@ export default function App() {
   const [expCat, setExpCat] = useState("");
   const [amtError, setAmtError] = useState("");
   const [recError, setRecError] = useState(""); // "", "name" o "amount"
+  const [movQ, setMovQ] = useState("");
+  const [movSort, setMovSort] = useState("fecha"); // "fecha" | "monto"
   const [expPM, setExpPM] = useState("debito");
   const [paying, setPaying] = useState([]);
   const [busy, setBusy] = useState("");
@@ -547,6 +549,31 @@ export default function App() {
   const cats = summary?.categories || [];
   const today = `${localYearMonth()}-${String(new Date().getDate()).padStart(2, "0")}`;
 
+  // movimientos del mes ya cargados: búsqueda + orden en cliente (sin tocar la API)
+  const needle = movQ.trim().toLowerCase();
+  const filteredExpenses = needle
+    ? expenses.filter((e) => `${e.note || ""} ${e.category} ${e.date}`.toLowerCase().includes(needle))
+    : expenses;
+  const visibleExpenses =
+    movSort === "monto" ? [...filteredExpenses].sort((a, b) => b.amount - a.amount) : filteredExpenses;
+
+  async function copySummary() {
+    const lines = [
+      `Gastos ${monthName(currentMonth)}: ${fmtCLP(total)} en ${expenses.length} ${expenses.length === 1 ? "gasto" : "gastos"}`,
+      `Débito: ${fmtCLP(summary?.by_payment_method?.debito)}`,
+      `Crédito: ${fmtCLP(summary?.by_payment_method?.credito)}`,
+    ];
+    if (prev?.total)
+      lines.push(`Vs ${prev.month}: ${prev.diff >= 0 ? "+" : ""}${fmtCLP(prev.diff)} (${prev.pct >= 0 ? "+" : ""}${Math.round(prev.pct * 100)}%)`);
+    try {
+      if (!navigator.clipboard) throw new Error("sin portapapeles");
+      await navigator.clipboard.writeText(lines.join("\n"));
+      showToast("Resumen copiado");
+    } catch {
+      showToast("No se pudo copiar el resumen");
+    }
+  }
+
   const panelCls = (id) => `tab-panel${tab === id ? "" : " hidden"}`;
 
   return (
@@ -780,6 +807,9 @@ export default function App() {
               ? `${prev.diff >= 0 ? "+" : ""}${fmtCLP(prev.diff)} · ${prev.pct >= 0 ? "+" : ""}${Math.round(prev.pct * 100)}% vs ${prev.month}`
               : ""}
           </p>
+          <button type="button" id="copySummary" className="text-action" onClick={copySummary}>
+            Copiar resumen del mes
+          </button>
           <h3 className="panel-title section-subtitle">Últimos 6 meses</h3>
           <TrendChart trend={trend} />
           <div className="export-bar" role="group" aria-label="Exportar a Excel">
@@ -818,10 +848,22 @@ export default function App() {
             {expenses.length ? "" : `Nada registrado en ${monthName(currentMonth)}.`}
           </div>
           <h3 className="panel-title section-subtitle" id="movementsTitle" hidden={!expenses.length}>
-            Movimientos
+            {movQ ? `Movimientos (${visibleExpenses.length})` : "Movimientos"}
           </h3>
+          {expenses.length > 0 && (
+            <div className="mov-toolbar">
+              <input
+                type="search" id="expenseSearch" className="mov-search" placeholder="Buscar nota o categoría"
+                aria-label="Buscar en movimientos" value={movQ} onChange={(e) => setMovQ(e.target.value)}
+              />
+              <select id="expenseSort" className="mov-sort" aria-label="Ordenar movimientos" value={movSort} onChange={(e) => setMovSort(e.target.value)}>
+                <option value="fecha">Fecha</option>
+                <option value="monto">Monto</option>
+              </select>
+            </div>
+          )}
           <ul id="expenseList" className="expense-list">
-            {expenses.map((e) => (
+            {visibleExpenses.map((e) => (
               <li className="expense-row" key={`${e.id}-${e.date}`}>
                 <div className="expense-main">
                   <span className="expense-note">{e.note || "—"}</span>
@@ -843,6 +885,9 @@ export default function App() {
               </li>
             ))}
           </ul>
+          {movQ && visibleExpenses.length === 0 && (
+            <p className="empty">Sin coincidencias para “{movQ}”. Prueba con otra nota o categoría.</p>
+          )}
         </section>
       </main>
 

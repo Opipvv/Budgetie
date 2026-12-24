@@ -87,6 +87,11 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 - Un bloque con borde hairline; cada fila: etiqueta a la izquierda, cifra a la derecha (`tabular-nums`), hairline entre filas.
 - Fila "Total gastado" con la cifra grande (1.75rem); el resto de las cifras a 14px.
 
+### Movimientos (búsqueda y orden)
+- Toolbar sobre la lista (solo con gastos cargados): buscador instantáneo por nota/categoría/fecha y orden Fecha|Monto, ambos en cliente sobre el mes ya cargado (sin llamadas extra). Con búsqueda activa el título muestra el conteo `Movimientos (n)`.
+- Sin coincidencias: mensaje con pista («Prueba con otra nota o categoría»), nunca un vacío mudo.
+- `Copiar resumen del mes` (text-action bajo la comparación del header): copia al portapapeles total, gastos, débito, crédito y comparación vs mes anterior; toast de confirmación o de error si no hay portapapeles.
+
 ### Gráfico de anillo (donut)
 - Anillo de 16px sobre canvas de 240px: una rebanada con acento, el resto en neutro `#566074`, separadas por un hueco angular; centro vacío (el total vive solo en el header).
 - Leyenda: punto de color igual a la rebanada, categoría y método de pago; a la derecha, monto y porcentaje apilados.

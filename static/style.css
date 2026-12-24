@@ -112,10 +112,11 @@ header {
 }
 
 .month-picker select,
-.field select {
+.field select,
+.mov-sort {
   appearance: none;
   background-color: var(--color-surface);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%237a8296' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%238b93a7' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
   padding-right: 36px;
@@ -257,7 +258,8 @@ main.shell {
 
 .field input,
 .field select,
-.inline-form input {
+.inline-form input,
+.mov-search {
   width: 100%;
   appearance: none;
   border: 1px solid var(--color-field-edge);
@@ -274,7 +276,9 @@ main.shell {
 
 .field input:focus-visible,
 .field select:focus-visible,
-.inline-form input:focus-visible {
+.inline-form input:focus-visible,
+.mov-search:focus-visible,
+.mov-sort:focus-visible {
   border-color: var(--color-focus);
   box-shadow: 0 0 0 1px var(--color-focus);
   outline: 3px solid var(--color-focus);
@@ -403,6 +407,22 @@ input::placeholder {
 .category-manager li { display:flex; justify-content:space-between; align-items:center; padding:var(--space-2) 0; border-bottom:1px solid var(--color-border); }
 
 /* --- Lista de gastos --- */
+
+.mov-toolbar {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.mov-toolbar .mov-search {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.mov-toolbar select {
+  width: auto;
+  flex-shrink: 0;
+}
 
 .expense-list {
   list-style: none;

@@ -20,7 +20,7 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 | Raised | `--color-raised` | `#1a1e28` | Estados activos, focus |
 | Texto primario | `--color-text` | `#eef0f5` | Títulos, montos, texto principal |
 | Texto secundario | `--color-text-secondary` | `#a3a9b8` | Labels, leyendas |
-| Texto muted | `--color-text-muted` | `#7a8296` | Meta, captiones, lugar de notas |
+| Texto muted | `--color-text-muted` | `#8b93a7` | Meta, captiones, lugar de notas (≥5.4:1 sobre card/surface/bg) |
 | Acento | `--color-accent` | `#e5484d` | Botón primario, borde de pestaña activa, rebanada principal de la torta, keycap Crédito |
 | Acento hover | `--color-accent-hover` | `#c43a40` | Hover del botón primario |
 | Tinta sobre acento | `--color-accent-ink` | `#0b0d14` | Texto del botón primario, check marcado, `::selection` |
@@ -102,7 +102,7 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 - Entre filas de una lista: 8px.
 - Entre grupos: 16 a 24px.
 - Entre secciones: 32 a 64px.
-- Altura de filas: 36px (compacto) o 40px (touch).
+- Altura de filas: 36px (compacto) o 44px (touch, mínimo en todo control táctil: tabs, text-actions, acción del toast).
 - Contenedor máximo: 720px, centrado, márgenes 16px.
 
 ## Layout

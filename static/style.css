@@ -13,7 +13,7 @@
   --color-raised: #1a1e28;
   --color-text: #eef0f5;
   --color-text-secondary: #a3a9b8;
-  --color-text-muted: #7a8296;
+  --color-text-muted: #8b93a7; /* meta y captiones (≥5.4:1 sobre card/surface/bg) */
   --color-accent: #e5484d;
   --color-accent-hover: #c43a40;
   --color-accent-ink: #0b0d14; /* tinta sobre relleno de acento */
@@ -200,6 +200,7 @@ header {
   white-space: nowrap;
   cursor: pointer;
   position: relative;
+  min-height: 44px;
   border-radius: var(--radius-md);
   transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
 }
@@ -350,7 +351,9 @@ main.shell {
 .btn--edit-recurring:hover { color: var(--color-text); }
 
 .text-action {
-  display: inline;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   border: 0;
   padding: var(--space-1) var(--space-2);
   background: transparent;
@@ -814,7 +817,10 @@ input:focus {
 
 .toast-action {
   margin-left: var(--space-3);
-  padding: 0;
+  padding: 0 var(--space-2);
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
   border: none;
   background: none;
   color: var(--color-accent);

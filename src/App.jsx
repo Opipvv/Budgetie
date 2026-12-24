@@ -140,7 +140,7 @@ function TrendChart({ trend }) {
     ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillStyle = "rgba(238,240,245,0.05)";
     for (let g = 0; g <= grid; g++) ctx.fillRect(0, padTop + (plotH * g) / grid, w, 1);
-    ctx.fillStyle = "#7a8296";
+    ctx.fillStyle = "#8b93a7";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     for (let g = 0; g <= grid; g++) ctx.fillText(labels[grid - g], padL - 8, padTop + (plotH * g) / grid);
@@ -154,7 +154,7 @@ function TrendChart({ trend }) {
       const y = padTop + plotH - bh;
       ctx.fillStyle = i === months.length - 1 ? "#e5484d" : "#566074";
       ctx.fillRect(x, y, barW, bh);
-      ctx.fillStyle = "#7a8296";
+      ctx.fillStyle = "#8b93a7";
       ctx.fillText(
         new Date(m.month + "-01T00:00:00").toLocaleDateString("es-CL", { month: "short" }),
         x + barW / 2,
@@ -291,7 +291,11 @@ export default function App() {
       date: f.get("date"),
       payment_method: f.get("paymentMethod"),
     };
-    if (!p.amount) return showToast("Ingresa un monto mayor a 0");
+    if (!p.amount) {
+      e.target.elements.amount.focus();
+      e.target.elements.amount.select?.();
+      return showToast("Ingresa un monto mayor a 0");
+    }
     let x;
     try {
       x = await api("/expenses", { method: "POST", body: JSON.stringify(p) });
@@ -318,7 +322,12 @@ export default function App() {
       category: f.get("category"),
       payment_method: f.get("paymentMethod") || "debito",
     };
-    if (!p.name || !p.amount) return showToast("Completa nombre y monto");
+    if (!p.name || !p.amount) {
+      const el = !p.name ? e.target.elements.name : e.target.elements.amount;
+      el.focus();
+      el.select?.();
+      return showToast("Completa nombre y monto");
+    }
     try {
       await api("/recurring", { method: "POST", body: JSON.stringify(p) });
     } catch {

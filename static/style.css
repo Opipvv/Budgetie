@@ -309,6 +309,7 @@ main.shell {
 .btn--primary {
   background-color: var(--color-accent);
   color: var(--color-accent-ink);
+  box-shadow: inset 0 1px 0 var(--color-border-strong);
   width: 100%;
 }
 
@@ -382,6 +383,7 @@ main.shell {
 .modal-actions .btn { flex:1; }
 .inline-form { display:flex; gap:var(--space-2); margin-bottom:var(--space-4); }
 .inline-form input { min-width:0; flex:1; }
+.inline-form .btn--primary { width: auto; flex-shrink: 0; }
 .category-manager { list-style:none; margin:0; padding:0; }
 .category-manager li { display:flex; justify-content:space-between; align-items:center; padding:var(--space-2) 0; border-bottom:1px solid var(--color-border); }
 
@@ -509,7 +511,10 @@ main.shell {
 .category-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
   margin-top: var(--space-4);
 }
 
@@ -519,8 +524,12 @@ main.shell {
   justify-content: space-between;
   gap: var(--space-3);
   font-size: 13px;
-  padding: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--color-border);
+}
+
+.category-item:last-child {
+  border-bottom: 0;
 }
 
 .category-name {
@@ -653,6 +662,7 @@ main.shell {
 .stat-row {
   display: flex;
   flex-direction: column;
+  width: 100%;
   background: var(--color-surface);
   color: var(--color-text);
   border: 1px solid var(--color-border-strong);

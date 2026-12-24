@@ -152,7 +152,7 @@ function TrendChart({ trend }) {
       const x = padL + i * (barW + gap);
       const bh = Math.max(2, (m.total / max) * plotH);
       const y = padTop + plotH - bh;
-      ctx.fillStyle = i === months.length - 1 ? "#e5484d" : "#2f3545";
+      ctx.fillStyle = i === months.length - 1 ? "#e5484d" : "#566074";
       ctx.fillRect(x, y, barW, bh);
       ctx.fillStyle = "#7a8296";
       ctx.fillText(
@@ -696,7 +696,7 @@ export default function App() {
         <section id="panel-total" className={panelCls("total")} aria-labelledby="tab-total">
           <h2 className="panel-title">Resumen del mes</h2>
           {/* Efecto metal unificado sobre el bloque de estadísticas */}
-          <MetalFx preset="silver" theme="dark" disableGlow style={{ width: "100%" }}>
+          <MetalFx preset="silver" theme="dark" disableGlow strength={0.55} style={{ width: "100%" }}>
             <div className="stat-row">
               <div className="stat-card stat-card--primary">
                 <span className="stat-label">Total gastado</span>
@@ -808,7 +808,6 @@ export default function App() {
               <IconX />
             </button>
           </div>
-          <MetalFx preset="silver" theme="dark" disableGlow strength={0.05} style={{ width: "100%" }}>
           <div id="editFields">
           {edit && edit.type === "expense" && (
             <>
@@ -862,7 +861,6 @@ export default function App() {
             </div>
           )}
           </div>
-          </MetalFx>
           <div className="modal-actions">
             <button type="button" className="btn btn--ghost" onClick={() => editRef.current?.close()}>
               Cancelar
@@ -883,7 +881,6 @@ export default function App() {
               <IconX />
             </button>
           </div>
-          <MetalFx preset="silver" theme="dark" disableGlow strength={0.05} style={{ width: "100%" }}>
           <div id="budgetFields">
             {budgetValues &&
               categories.map((c) => (
@@ -899,7 +896,6 @@ export default function App() {
                 </div>
               ))}
           </div>
-          </MetalFx>
           <div className="modal-actions">
             <button type="button" className="btn btn--ghost" onClick={() => budgetRef.current?.close()}>
               Cancelar
@@ -919,7 +915,6 @@ export default function App() {
             <IconX />
           </button>
         </div>
-        <MetalFx preset="silver" theme="dark" disableGlow strength={0.05} style={{ width: "100%" }}>
         <form id="categoryForm" className="inline-form" onSubmit={addCategory}>
           <input id="newCategory" placeholder="Nueva categoría" />
           <button className="btn btn--primary" type="submit">
@@ -941,7 +936,6 @@ export default function App() {
             </li>
           ))}
         </ul>
-        </MetalFx>
       </dialog>
     </>
   );

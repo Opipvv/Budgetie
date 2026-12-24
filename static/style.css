@@ -672,6 +672,10 @@ input::placeholder {
   color: var(--color-accent);
 }
 
+.budget-item--projected .budget-meta {
+  color: var(--color-accent);
+}
+
 .budget-edit {
   width: 100%;
 }

@@ -569,6 +569,9 @@ export default function App() {
   const projected = Math.round(dailyPace * daysInMonth) + pendingRecurring;
   const budgetItems = budgets.items.filter((it) => it.amount > 0);
   const freeBudget = budgetItems.reduce((s, it) => s + (it.amount - it.spent), 0);
+  const daysLeftIncl = Math.max(1, daysInMonth - elapsedDays + 1);
+  const dailyFree = freeBudget > 0 ? Math.floor(freeBudget / daysLeftIncl) : 0;
+  const projectedFor = (spent) => Math.round((spent / Math.max(1, elapsedDays)) * daysInMonth);
 
   async function copySummary() {
     const lines = [
@@ -578,7 +581,7 @@ export default function App() {
     ];
     if (isCurrentMonth && ready)
       lines.push(
-        `Proyección al cierre: ${fmtCLP(projected)} (ritmo ${fmtCLP(dailyPace)}/día${pendingRecurring ? `, recurrentes pendientes ${fmtCLP(pendingRecurring)}` : ""})`
+        `Proyección al cierre: ${fmtCLP(projected)} (ritmo ${fmtCLP(dailyPace)}/día${pendingRecurring ? `, recurrentes pendientes ${fmtCLP(pendingRecurring)}` : ""}${dailyFree ? `, libre hoy ${fmtCLP(dailyFree)}/día` : ""})`
       );
     if (prev?.total)
       lines.push(`Vs ${prev.month}: ${prev.diff >= 0 ? "+" : ""}${fmtCLP(prev.diff)} (${prev.pct >= 0 ? "+" : ""}${Math.round(prev.pct * 100)}%)`);
@@ -641,9 +644,11 @@ export default function App() {
           <div id="budgetList" className="budget-list">
             {budgets.items.map((it) => {
               const over = it.spent > it.amount;
+              const projectedCat = projectedFor(it.spent);
+              const projectedOver = !over && isCurrentMonth && projectedCat > it.amount;
               const pct = Math.min(100, Math.round(it.amount ? (it.spent / it.amount) * 100 : 0));
               return (
-                <div className={`budget-item${over ? " budget-item--over" : ""}`} key={it.category}>
+                <div className={`budget-item${over ? " budget-item--over" : projectedOver ? " budget-item--projected" : ""}`} key={it.category}>
                   <div className="budget-head">
                     <span className="budget-name">{it.category}</span>
                     <span className="budget-figures">${fmtCLPNumber(it.spent)} / ${fmtCLPNumber(it.amount)}</span>
@@ -652,7 +657,11 @@ export default function App() {
                     <span className="budget-fill" style={{ width: `${pct}%` }} />
                   </div>
                   <div className="budget-meta">
-                    {over ? `Excedido en ${fmtCLP(it.spent - it.amount)}` : `Quedan ${fmtCLP(it.remaining)}`}
+                    {over
+                      ? `Excedido en ${fmtCLP(it.spent - it.amount)}`
+                      : projectedOver
+                        ? `Proyectado: excede en ${fmtCLP(projectedCat - it.amount)}`
+                        : `Quedan ${fmtCLP(it.remaining)}`}
                   </div>
                 </div>
               );
@@ -831,7 +840,7 @@ export default function App() {
               : ""}
           </p>
           <p id="monthProjection" className="comparison" hidden={!ready || !isCurrentMonth}>
-            {`Proyección al cierre: ${fmtCLP(projected)} · ritmo ${fmtCLP(dailyPace)}/día · quedan ${daysInMonth - elapsedDays} días${pendingRecurring ? ` · recurrentes pendientes ${fmtCLP(pendingRecurring)}` : ""}`}
+            {`Proyección al cierre: ${fmtCLP(projected)} · ritmo ${fmtCLP(dailyPace)}/día · quedan ${daysInMonth - elapsedDays} días${pendingRecurring ? ` · recurrentes pendientes ${fmtCLP(pendingRecurring)}` : ""}${dailyFree ? ` · libre hoy ${fmtCLP(dailyFree)}/día` : ""}`}
           </p>
           <button type="button" id="copySummary" className="text-action" onClick={copySummary}>
             Copiar resumen del mes

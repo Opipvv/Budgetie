@@ -95,6 +95,8 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 ### Proyección y libre (Total)
 - Fila «Libre en presupuestos» dentro del bloque de resumen, solo si hay presupuestos con monto > 0: suma de (presupuesto − gastado) sobre las categorías presupuestadas; puede ser negativa si hay excesos.
 - Línea «Proyección al cierre» bajo la comparación del mes, solo en el mes en curso: ritmo diario (total ÷ días transcurridos) × días del mes + recurrentes pendientes de pago. En meses pasados se oculta (el cierre ya es el total real). La copia del resumen incluye la proyección cuando aplica.
+- Con presupuestos vigentes y libre > 0, la línea suma «libre hoy $X/día» (libre ÷ días restantes incluyendo hoy): el monto diario seguro desde hoy al cierre.
+- Presupuesto aún no excedido pero con proyección sobre el monto: la fila muestra «Proyectado: excede en $X» en acento (solo mes en curso); la barra sigue mostrando el gasto real, no el proyectado.
 
 ### Gráfico de anillo (donut)
 - Anillo de 16px sobre canvas de 240px: una rebanada con acento, el resto en neutro `#566074`, separadas por un hueco angular; centro vacío (el total vive solo en el header).

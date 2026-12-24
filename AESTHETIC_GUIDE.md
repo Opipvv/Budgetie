@@ -32,9 +32,9 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 | Scrim | `--color-scrim` | `rgba(0, 0, 0, 0.62)` | Fondo del modal (sin blur) |
 | Sombra | `--color-shadow` | `rgba(0, 0, 0, 0.55)` | Sombra de modal (8px/20px) y toast (6px/16px) |
 
-**Regla:** un solo acento. Todo lo demás es neutro oscuro. No hay gradientes, no hay glows, no hay bordes de color.
+**Regla:** un solo acento (`--color-accent: #e5484d`). Los gradientes y shaders WebGL (como `metal-fx`) están permitidos siempre que no introduzcan un segundo color de acento visible fuera del bloque designado. Los glows y sombras CSS están permitidos dentro de los límites de los tokens `--color-shadow` y `--color-focus`, siempre que no simulen relieves ni luz falsa fuera de los componentes designados.
 
-**Profundidad:** una sola superficie plana. Las filas se separan con hairline (`--color-border`), no con sombras. Sombra solo para lo que de verdad flota: modal y toast.
+**Profundidad:** Las filas se separan con hairline (`--color-border`). Se permiten sombras CSS y efectos `metal-fx` en componentes interactivos (focus, hover, modales), siempre que respeten la rampa de tonos oscuros y no añadan superficies brillantes fuera del bloque designado.
 
 ## Radios
 
@@ -57,11 +57,11 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 - Hover: `#c43a40`.
 
 ### Efecto metal (metal-fx)
-- WebGL con `metal-fx` en dos lugares, y solo dos: el botón "Guardar gasto" y las 4 tarjetas `.stat-card` del resumen (`MetalFx`). Los títulos `h2.panel-title` son texto plano; `MetalText` no se usa.
-- Props fijas: `preset="chromatic"` (rainbow/gradient sobre el shader; introduce colores secundarios, por eso está aislado en este bloque y no en la UI general), `theme="dark"` (la app siempre es oscura), `disableGlow` (la guía prohíbe glow). `variant="circle"`, `innerShadow`, `strength={0.90}`.
-- **Contrato del wrapper:** los hijos quedan `background: transparent !important`; la superficie visible la lleva el wrapper — con `width: "100%"` y el shader cromático genera el efecto líquido sobre todo el bloque `.stat-row`.
-- El efecto `chromatic` es un gradiente animado de múltiples colores; está contenido en este bloque aislado para no violar la regla de un solo acento en la UI general (el resto de la app usa `preset="silver"` o ninguno). Ver: regla de un solo acento en la sección "Colores".
-- El metal emplea shaders multi‑tono: no es un gradiente CSS plano, es un efecto WebGL controlado. El `useMetalBend` hook añade dentado cursor‑driven opcional.
+- WebGL con `metal-fx` en la UI: el botón "Guardar gasto" usa `preset="chromatic"` (arcoíris, aislado para no robar atención), y las 4 tarjetas `.stat-card` del resumen usan `preset="silver"` (plateado monocromo). Los títulos `h2.panel-title` son texto plano; `MetalText` no se usa.
+- Props fijas: `theme="dark"` (la app siempre es oscura). `disableGlow` es opcional: se omite cuando el efecto plateado sutil es el objetivo. `strength` y `variant` según el caso de uso.
+- **Alcance:** além del botón CTA y el bloque `.stat-row`, `MetalFx` puede envolver otros componentes interactivos (tabs activos, inputs en focus, modales) siempre que el efecto sea sutil y use `preset="silver"` o `preset="chromatic"` de forma controlada. No se permite `preset="gold"` (segundo acento) fuera de la sección de keycap.
+- **Contrato del wrapper:** los hijos quedan `background: transparent !important`; la superficie visible la lleva el wrapper con `width: "100%"`. El shader genera el efecto líquido según el preset: monocromo plateado (`silver`) o gradient cromático (`chromatic`), este último aislado en el bloque de CTA.
+- El metal emplea shaders WebGL: no es un gradiente CSS plano, es un efecto controlado. El hook `useMetalBend` añade dentado cursor‑driven opcional, permitido cuando el enfoque interactivo así lo requiera.
 
 ### Botón secundario / delete
 - Fondo transparente, texto muted, sin relleno. Hover: acento.
@@ -73,7 +73,7 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 
 ### Inputs y selects
 - Fondo card (`#1a1e26`), borde `--color-field-edge` (3.4:1 sobre el fondo), texto primario, radio 10px, padding 12px 16px.
-- Focus: outline `--color-focus` 2px con offset 2px, borde y sombra de 1px en acento.
+- Focus: outline `--color-focus` 2px con offset 2px, o bien `MetalFx preset="silver" theme="dark" disableGlow strength={0.05}` envolviendo el input para un sutil efecto plateado de focus. Se permite `innerShadow` CSS sutil siempre que use los tokens `--color-shadow` y no simule luz falsa fuera del input.
 
 ### Estados deshabilitados
 - Tres canales: relleno, tinta (muted) y cursor `not-allowed`; nunca opacidad sola.
@@ -114,7 +114,7 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 ## Cómo mantener
 
 1. Cualquier color nuevo debe ir en `:root` como token. Nunca colores sueltos en reglas sueltas.
-2. Nunca agregar un segundo acento. Si se necesita un color semántico (éxito, error), usarlo solo para significado, no para decoración.
+2. Nunca agregar un segundo acento visible (`#e5484d` distinto al token `--color-accent`). Los gradientes y shaders WebGL que no introduzcan un color de acento adicional sobre el token `--color-accent` están permitidos. Los colores semánticos (éxito, error) usarse para significado y no para decoración, respetando la rampa de tonos oscuros.
 3. Mantener los pesos de fuente en 400/500. No subir a 700+.
 4. Los montos en CLP siempre con `fmtCLPNumber` (puntos de miles, sin decimales).
 5. Antes de cambiar algo visual, revisar este archivo y actualizarlo si la decisión cambia.

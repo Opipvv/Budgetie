@@ -538,7 +538,9 @@ export default function App() {
             aria-selected={tab === id}
             onClick={() => setTab(id)}
           >
-            {label}
+            <MetalFx preset="silver" theme="dark" disableGlow strength={0.15}>
+              {label}
+            </MetalFx>
           </button>
         ))}
       </nav>
@@ -808,6 +810,7 @@ export default function App() {
               <IconX />
             </button>
           </div>
+          <MetalFx preset="silver" theme="dark" disableGlow strength={0.05}>
           <div id="editFields">
           {edit && edit.type === "expense" && (
             <>
@@ -861,6 +864,7 @@ export default function App() {
             </div>
           )}
           </div>
+          </MetalFx>
           <div className="modal-actions">
             <button type="button" className="btn btn--ghost" onClick={() => editRef.current?.close()}>
               Cancelar
@@ -881,6 +885,7 @@ export default function App() {
               <IconX />
             </button>
           </div>
+          <MetalFx preset="silver" theme="dark" disableGlow strength={0.05}>
           <div id="budgetFields">
             {budgetValues &&
               categories.map((c) => (
@@ -896,6 +901,7 @@ export default function App() {
                 </div>
               ))}
           </div>
+          </MetalFx>
           <div className="modal-actions">
             <button type="button" className="btn btn--ghost" onClick={() => budgetRef.current?.close()}>
               Cancelar
@@ -915,6 +921,7 @@ export default function App() {
             <IconX />
           </button>
         </div>
+        <MetalFx preset="silver" theme="dark" disableGlow strength={0.05}>
         <form id="categoryForm" className="inline-form" onSubmit={addCategory}>
           <input id="newCategory" placeholder="Nueva categoría" />
           <button className="btn btn--primary" type="submit">
@@ -936,6 +943,7 @@ export default function App() {
             </li>
           ))}
         </ul>
+        </MetalFx>
       </dialog>
     </>
   );

@@ -538,9 +538,7 @@ export default function App() {
             aria-selected={tab === id}
             onClick={() => setTab(id)}
           >
-            <MetalFx preset="silver" theme="dark" disableGlow strength={0.15}>
-              {label}
-            </MetalFx>
+            {label}
           </button>
         ))}
       </nav>
@@ -686,7 +684,7 @@ export default function App() {
               <label htmlFor="note">Nota</label>
               <input type="text" id="note" name="note" placeholder="En qué gastaste" />
             </div>
-            <MetalFx ref={metalRef} preset="chromatic" variant="circle" innerShadow strength={0.90} disableGlow>
+            <MetalFx ref={metalRef} preset="chromatic" variant="circle" innerShadow strength={0.90} disableGlow style={{ width: "100%", background: "var(--color-accent)" }}>
               <button type="submit" className="btn btn--primary">
                 Guardar gasto
               </button>

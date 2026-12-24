@@ -18,7 +18,7 @@
   --color-accent-hover: #c43a40;
   --color-accent-ink: #0b0d14; /* tinta sobre relleno de acento */
   --color-accent-soft: rgba(229, 72, 77, 0.10); /* relleno suave: keycap crédito */
-  --color-focus: #e5484d; /* anillo de foco: 4.9:1 sobre --color-bg */
+  --color-focus: #a3a9b8; /* anillo de foco plateado metálico (= --color-text-secondary), sin acento rojo */
   --color-border: rgba(238, 240, 245, 0.08);
   --color-border-strong: rgba(238, 240, 245, 0.14);
   --color-field-edge: rgba(238, 240, 245, 0.4); /* borde de campo: 3.4:1 sobre --color-bg */
@@ -138,9 +138,9 @@ header {
 }
 
 .month-picker select:focus-visible {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 1px var(--color-accent);
-  outline: 2px solid var(--color-focus);
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 1px var(--color-focus);
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -264,9 +264,9 @@ main.shell {
 
 .field input:focus-visible,
 .field select:focus-visible {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 1px var(--color-accent);
-  outline: 2px solid var(--color-focus);
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 1px var(--color-focus);
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -697,10 +697,10 @@ main.shell {
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-/* efecto hover: border sutil en acento */
+/* efecto hover metálico: borde plateado, sin acento rojo */
 .stat-card:hover {
-  border-color: var(--color-accent);
-  box-shadow: inset 0 -2px 0 var(--color-accent);
+  border-color: var(--color-text-secondary);
+  box-shadow: inset 0 -2px 0 var(--color-text-secondary);
 }
 
 /* el separador vive en la última tarjeta de la fila (ahora cada tarjeta es hijo único de su wrapper metal) */
@@ -747,9 +747,9 @@ main.shell {
 
 /* focus metálico en inputs: outline plateado + sombra externa/inset con tokens */
 input:focus {
-  outline: 3px solid var(--color-surface);
-  outline-offset: 3px;
-  box-shadow: 0 0 0 1px var(--color-surface), inset 0 0 10px var(--color-shadow);
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 1px var(--color-focus), inset 0 0 10px var(--color-shadow);
 }
 
 /* lista sin filas: sin caja fantasma ni margen huérfano */

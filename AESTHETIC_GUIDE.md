@@ -25,7 +25,7 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 | Acento hover | `--color-accent-hover` | `#c43a40` | Hover del botón primario |
 | Tinta sobre acento | `--color-accent-ink` | `#0b0d14` | Texto del botón primario, check marcado, `::selection` |
 | Acento suave | `--color-accent-soft` | `rgba(229, 72, 77, 0.10)` | Fondo del keycap Crédito |
-| Foco | `--color-focus` | `#e5484d` | Anillo de foco (4.9:1 sobre el fondo) |
+| Foco | `--color-focus` | `#a3a9b8` | Anillo de foco plateado metálico (= `--color-text-secondary`); el foco ya no usa el acento rojo |
 | Borde | `--color-border` | `rgba(238, 240, 245, 0.08)` | Hairlines (8% opacidad) |
 | Borde fuerte | `--color-border-strong` | `rgba(238, 240, 245, 0.14)` | Botón fantasma, toast |
 | Borde de campo | `--color-field-edge` | `rgba(238, 240, 245, 0.4)` | Inputs y selects (3.4:1 sobre el fondo) |
@@ -59,8 +59,8 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 ### Efecto metal (metal-fx)
 - WebGL con `metal-fx` en la UI: el botón "Guardar gasto" usa `preset="chromatic"` (arcoíris, aislado para no robar atención), y las 4 tarjetas `.stat-card` del resumen usan `preset="silver"` (plateado monocromo). Los títulos `h2.panel-title` son texto plano; `MetalText` no se usa.
 - Props fijas: `theme="dark"` (la app siempre es oscura). `disableGlow` es opcional: se omite cuando el efecto plateado sutil es el objetivo. `strength` y `variant` según el caso de uso.
-- **Alcance:** além del botón CTA y el bloque `.stat-row`, `MetalFx` puede envolver otros componentes interactivos (tabs activos, inputs en focus, modales) siempre que el efecto sea sutil y use `preset="silver"` o `preset="chromatic"` de forma controlada. No se permite `preset="gold"` (segundo acento) fuera de la sección de keycap.
-- **Contrato del wrapper:** los hijos quedan `background: transparent !important`; la superficie visible la lleva el wrapper con `width: "100%"`. El shader genera el efecto líquido según el preset: monocromo plateado (`silver`) o gradient cromático (`chromatic`), este último aislado en el bloque de CTA.
+- **Alcance:** además del botón CTA y el bloque `.stat-row`, `MetalFx` puede envolver otros componentes interactivos (modales) siempre que el efecto sea sutil y use `preset="silver"` de forma controlada. Las etiquetas de las tabs son texto plano: envolver texto en `MetalFx` crea cajas claras sobre las letras. No se permite `preset="gold"` (segundo acento) fuera de la sección de keycap.
+- **Contrato del wrapper:** los hijos quedan `background: transparent !important`; la superficie visible la lleva el wrapper con `width: "100%"` (en el CTA: `background: "var(--color-accent)"`, si no la píldora queda negra). El shader genera el efecto líquido según el preset: monocromo plateado (`silver`) o gradient cromático (`chromatic`), este último aislado en el bloque de CTA.
 - El metal emplea shaders WebGL: no es un gradiente CSS plano, es un efecto controlado. El hook `useMetalBend` añade dentado cursor‑driven opcional, permitido cuando el enfoque interactivo así lo requiera.
 
 ### Botón secundario / delete
@@ -73,7 +73,7 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 
 ### Inputs y selects
 - Fondo card (`#1a1e26`), borde `--color-field-edge` (3.4:1 sobre el fondo), texto primario, radio 10px, padding 12px 16px.
-- Focus: outline `--color-focus` 2px con offset 2px, o bien `MetalFx preset="silver" theme="dark" disableGlow strength={0.05}` envolviendo el input para un sutil efecto plateado de focus. Se permite `innerShadow` CSS sutil siempre que use los tokens `--color-shadow` y no simule luz falsa fuera del input.
+- Focus: outline plateado metálico `--color-focus` 3px con offset 2px + `box-shadow` 1px en el mismo token (o bien `MetalFx preset="silver" theme="dark" disableGlow strength={0.05}` envolviendo el input). El foco no usa `--color-accent` (rojo). Se permite `innerShadow` CSS con el token `--color-shadow`.
 
 ### Estados deshabilitados
 - Tres canales: relleno, tinta (muted) y cursor `not-allowed`; nunca opacidad sola.

@@ -34,7 +34,7 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 
 **Regla:** un solo acento (`--color-accent: #e5484d`). Los gradientes y shaders WebGL (como `metal-fx`) están permitidos siempre que no introduzcan un segundo color de acento visible fuera del bloque designado. Los glows y sombras CSS están permitidos dentro de los límites de los tokens `--color-shadow` y `--color-focus`, siempre que no simulen relieves ni luz falsa fuera de los componentes designados.
 
-**Profundidad:** Las filas se separan con hairline (`--color-border`). Se permiten sombras CSS y efectos `metal-fx` en componentes interactivos (focus, hover, modales), siempre que respeten la rampa de tonos oscuros y no añadan superficies brillantes fuera del bloque designado.
+**Profundidad:** Las filas se separan con hairline (`--color-border`); los contenedores (listas, resumen, exportación, tendencia, presupuesto) usan borde `--color-border-strong` como filo metálico y, donde aplica, highlight superior inset con el mismo token. Se permiten sombras CSS y efectos `metal-fx` en componentes interactivos (focus, hover, modales), siempre dentro de la rampa de tonos oscuros.
 
 ## Radios
 
@@ -64,15 +64,16 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 - El metal emplea shaders WebGL: no es un gradiente CSS plano, es un efecto controlado. El hook `useMetalBend` añade dentado cursor‑driven opcional, permitido cuando el enfoque interactivo así lo requiera.
 
 ### Botón secundario / delete
-- Fondo transparente, texto muted, sin relleno. Hover: acento.
+- Ghost: fondo transparente, borde `--color-border-strong`, filo superior inset, texto secundario. Hover: fondo raised, texto primario, borde `--color-text-secondary`.
+- Delete/secondary icon: fondo transparente, texto muted, sin relleno. Hover: acento (delete) o texto primario (edit).
 
 ### Tabs (pestañas)
-- Segmented control sobre una línea de pelo (`border-bottom`).
-- Activo: borde inferior acento, texto primario.
-- Inactivo: texto muted, borde transparente.
+- Segmented control estilo iOS: track sobre `--color-surface` con borde `--color-border-strong`, radio 16px y filo superior inset; etiquetas en texto plano.
+- Activo: píldora `--color-raised` con filo superior y sombra mínima, texto primario.
+- Inactivo: texto muted, fondo transparente.
 
 ### Inputs y selects
-- Fondo card (`#1a1e26`), borde `--color-field-edge` (3.4:1 sobre el fondo), texto primario, radio 10px, padding 12px 16px.
+- Fondo card (`#1a1e26`), borde `--color-field-edge` (3.4:1 sobre el fondo), filo superior inset `--color-border-strong`, texto primario, radio 10px, padding 12px 16px.
 - Focus: outline plateado metálico `--color-focus` 3px con offset 2px + `box-shadow` 1px en el mismo token (o bien `MetalFx preset="silver" theme="dark" disableGlow strength={0.05}` envolviendo el input). El foco no usa `--color-accent` (rojo). Se permite `innerShadow` CSS con el token `--color-shadow`.
 
 ### Estados deshabilitados

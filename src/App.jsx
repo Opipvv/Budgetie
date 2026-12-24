@@ -696,7 +696,7 @@ export default function App() {
         <section id="panel-total" className={panelCls("total")} aria-labelledby="tab-total">
           <h2 className="panel-title">Resumen del mes</h2>
           {/* Efecto metal unificado sobre el bloque de estadísticas */}
-          <MetalFx preset="silver" theme="dark" disableGlow>
+          <MetalFx preset="silver" theme="dark" disableGlow style={{ width: "100%" }}>
             <div className="stat-row">
               <div className="stat-card stat-card--primary">
                 <span className="stat-label">Total gastado</span>
@@ -808,7 +808,7 @@ export default function App() {
               <IconX />
             </button>
           </div>
-          <MetalFx preset="silver" theme="dark" disableGlow strength={0.05}>
+          <MetalFx preset="silver" theme="dark" disableGlow strength={0.05} style={{ width: "100%" }}>
           <div id="editFields">
           {edit && edit.type === "expense" && (
             <>
@@ -883,7 +883,7 @@ export default function App() {
               <IconX />
             </button>
           </div>
-          <MetalFx preset="silver" theme="dark" disableGlow strength={0.05}>
+          <MetalFx preset="silver" theme="dark" disableGlow strength={0.05} style={{ width: "100%" }}>
           <div id="budgetFields">
             {budgetValues &&
               categories.map((c) => (
@@ -919,7 +919,7 @@ export default function App() {
             <IconX />
           </button>
         </div>
-        <MetalFx preset="silver" theme="dark" disableGlow strength={0.05}>
+        <MetalFx preset="silver" theme="dark" disableGlow strength={0.05} style={{ width: "100%" }}>
         <form id="categoryForm" className="inline-form" onSubmit={addCategory}>
           <input id="newCategory" placeholder="Nueva categoría" />
           <button className="btn btn--primary" type="submit">

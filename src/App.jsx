@@ -87,7 +87,7 @@ function Donut({ summary, month }) {
   return (
     <>
       <div className="chart-wrap" role="region" aria-label="Gastos por categoría del mes">
-        <canvas id="pieChart" ref={canvasRef} width="280" height="280" hidden={!cats.length} />
+        <canvas id="pieChart" ref={canvasRef} width="280" height="280" hidden={!cats.length} role="img" aria-label="Gastos por categoría del mes" />
       </div>
       <div id="chartEmpty" className="empty" hidden={!!cats.length}>
         {cats.length ? "" : `Nada registrado en ${monthName(month)}.`}
@@ -200,6 +200,8 @@ export default function App() {
   const [budgetValues, setBudgetValues] = useState(null);
   const [catOpen, setCatOpen] = useState(false);
   const [expCat, setExpCat] = useState("");
+  const [amtError, setAmtError] = useState("");
+  const [recError, setRecError] = useState(""); // "", "name" o "amount"
   const [expPM, setExpPM] = useState("debito");
   const [paying, setPaying] = useState([]);
   const [busy, setBusy] = useState("");
@@ -269,15 +271,15 @@ export default function App() {
   // diálogos nativos
   useEffect(() => {
     const d = editRef.current;
-    if (edit && d && !d.open) d.showModal();
+    if (edit && d && !d.open) { d.showModal(); d.querySelector("input, select")?.focus(); }
   }, [edit]);
   useEffect(() => {
     const d = budgetRef.current;
-    if (budgetValues && d && !d.open) d.showModal();
+    if (budgetValues && d && !d.open) { d.showModal(); d.querySelector("input, select")?.focus(); }
   }, [budgetValues]);
   useEffect(() => {
     const d = catRef.current;
-    if (catOpen && d && !d.open) d.showModal();
+    if (catOpen && d && !d.open) { d.showModal(); d.querySelector("input, select")?.focus(); }
   }, [catOpen]);
 
   /* ----- acciones ----- */
@@ -292,6 +294,7 @@ export default function App() {
       payment_method: f.get("paymentMethod"),
     };
     if (!p.amount) {
+      setAmtError("Ingresa un monto mayor a 0");
       e.target.elements.amount.focus();
       e.target.elements.amount.select?.();
       return showToast("Ingresa un monto mayor a 0");
@@ -307,6 +310,7 @@ export default function App() {
     setCurrentMonth(x.date.slice(0, 7));
     e.target.elements.amount.value = "";
     e.target.elements.note.value = "";
+    setAmtError("");
     showToast("Gasto guardado");
     e.target.elements.amount.focus();
     refresh();
@@ -323,7 +327,9 @@ export default function App() {
       payment_method: f.get("paymentMethod") || "debito",
     };
     if (!p.name || !p.amount) {
-      const el = !p.name ? e.target.elements.name : e.target.elements.amount;
+      const field = !p.name ? "name" : "amount";
+      setRecError(field);
+      const el = e.target.elements[field];
       el.focus();
       el.select?.();
       return showToast("Completa nombre y monto");
@@ -334,6 +340,7 @@ export default function App() {
       return;
     }
     e.target.reset();
+    setRecError("");
     showToast("Recurrente guardado");
     refresh();
   }
@@ -592,11 +599,21 @@ export default function App() {
           <form id="recurringForm" className="field-group" noValidate onSubmit={addRecurring}>
             <div className="field">
               <label htmlFor="recName">Nombre</label>
-              <input type="text" id="recName" name="name" required placeholder="Ej. Agua" />
+              <input
+                type="text" id="recName" name="name" required placeholder="Ej. Agua"
+                aria-invalid={recError === "name"} aria-describedby={recError === "name" ? "recNameError" : undefined}
+                onChange={() => { if (recError === "name") setRecError(""); }}
+              />
+              {recError === "name" && <p className="field-error" id="recNameError" role="alert">Agrega un nombre</p>}
             </div>
             <div className="field">
               <label htmlFor="recAmount">Monto (CLP)</label>
-              <input type="text" id="recAmount" name="amount" inputMode="numeric" required placeholder="0" onChange={formatMoneyInput} />
+              <input
+                type="text" id="recAmount" name="amount" inputMode="numeric" required placeholder="0"
+                aria-invalid={recError === "amount"} aria-describedby={recError === "amount" ? "recAmountError" : undefined}
+                onChange={(e) => { formatMoneyInput(e); if (recError === "amount") setRecError(""); }}
+              />
+              {recError === "amount" && <p className="field-error" id="recAmountError" role="alert">Ingresa un monto mayor a 0</p>}
             </div>
             <div className="field">
               <label htmlFor="recFrequency">Frecuencia</label>
@@ -665,7 +682,12 @@ export default function App() {
           <form id="expenseForm" noValidate onSubmit={addExpense}>
             <div className="field">
               <label htmlFor="amount">Monto (CLP)</label>
-              <input type="text" id="amount" name="amount" inputmode="numeric" required placeholder="0" ref={amountRef} onChange={formatMoneyInput} />
+              <input
+                type="text" id="amount" name="amount" inputmode="numeric" required placeholder="0" ref={amountRef}
+                aria-invalid={!!amtError} aria-describedby={amtError ? "amountError" : undefined}
+                onChange={(e) => { formatMoneyInput(e); if (amtError) setAmtError(""); }}
+              />
+              {amtError && <p className="field-error" id="amountError" role="alert">{amtError}</p>}
             </div>
             <div className="field">
               <label htmlFor="category">Categoría</label>

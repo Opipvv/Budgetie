@@ -75,6 +75,7 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 ### Inputs y selects
 - Fondo card (`#1a1e26`), borde `--color-field-edge` (3.4:1 sobre el fondo), filo superior inset `--color-border-strong`, texto primario, radio 10px, padding 12px 16px.
 - Focus: outline plateado metálico `--color-focus` 3px con offset 2px + `box-shadow` 1px en el mismo token (o bien `MetalFx preset="silver" theme="dark" disableGlow strength={0.05}` envolviendo el input). El foco no usa `--color-accent` (rojo). Se permite `innerShadow` CSS con el token `--color-shadow`.
+- Error: texto inline bajo el campo (`--color-accent`, 12px, `role="alert"`) + `aria-invalid`/`aria-describedby` + foco al campo inválido al enviar; el error se limpia al corregir el campo. Placeholder en `--color-text-muted`.
 
 ### Estados deshabilitados
 - Tres canales: relleno, tinta (muted) y cursor `not-allowed`; nunca opacidad sola.

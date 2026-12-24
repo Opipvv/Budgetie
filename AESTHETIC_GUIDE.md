@@ -114,6 +114,9 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 - Acción opcional "Deshacer": texto `--color-accent` peso 500, sin relleno ni borde.
 - Duración: 2.4s sin acción, 6s con acción.
 
+### Confirmaciones y renombrar (diálogos en la app)
+- Nada de `confirm()`/`prompt()`/`alert()` del navegador: toda confirmación ocurre en `#confirmDialog` (mensaje + Cancelar ghost / acción primaria roja, foco inicial en Cancelar) y el renombre en `#renameDialog` (campo con error inline, foco y selección al abrir). Ambos con `<dialog>` nativo estilado como el resto de modales (Esc y backdrop nativos).
+
 ## Espaciado (4px grid)
 
 - Dentro de controles: 4 a 12px.

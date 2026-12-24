@@ -230,6 +230,10 @@ export default function App() {
   const [paying, setPaying] = useState([]);
   const [busy, setBusy] = useState("");
   const [ready, setReady] = useState(false); // primer cargamento: sin vacios falsos ni $0 de mentira
+  const [ask, setAsk] = useState(null); // { message, confirmLabel, onConfirm } para el dialogo de confirmacion
+  const [promptCat, setPromptCat] = useState(null); // categoria en edicion para el dialogo de renombre
+  const [promptValue, setPromptValue] = useState("");
+  const [promptError, setPromptError] = useState("");
 
   const toastTimer = useRef();
   const amountRef = useRef();
@@ -238,6 +242,8 @@ export default function App() {
   const catRef = useRef();
   const fileRef = useRef();
   const metalRef = useRef(null);
+  const askRef = useRef();
+  const promptRef = useRef();
   useMetalBend(metalRef); // cursor-driven liquid dent
 
   const showToastNow = (msg, action) => {
@@ -309,6 +315,15 @@ export default function App() {
     const d = catRef.current;
     if (catOpen && d && !d.open) { d.showModal(); d.querySelector("input, select")?.focus(); }
   }, [catOpen]);
+  // confirmacion en la app (reemplaza confirm() del navegador): foco en Cancelar por seguridad
+  useEffect(() => {
+    const d = askRef.current;
+    if (ask && d && !d.open) { d.showModal(); d.querySelector(".btn--ghost")?.focus(); }
+  }, [ask]);
+  useEffect(() => {
+    const d = promptRef.current;
+    if (promptCat && d && !d.open) { d.showModal(); const i = d.querySelector("input"); i?.focus(); i?.select(); }
+  }, [promptCat]);
 
   /* ----- acciones ----- */
   async function addExpense(e) {
@@ -405,15 +420,18 @@ export default function App() {
       refresh();
     } catch {}
   }
-  async function deleteRecurring(id) {
-    if (!confirm("¿Eliminar este gasto recurrente?")) return;
-    try {
-      await api(`/recurring/${id}`, { method: "DELETE" });
-    } catch {
-      return;
-    }
-    showToast("Recurrente eliminado");
-    refresh();
+  function deleteRecurring(x) {
+    setAsk({
+      message: `¿Eliminar el gasto recurrente “${x.name}”?`,
+      confirmLabel: "Eliminar",
+      onConfirm: async () => {
+        try {
+          await api(`/recurring/${x.id}`, { method: "DELETE" });
+          showToast("Recurrente eliminado");
+          refresh();
+        } catch {}
+      },
+    });
   }
 
   async function openBudgets() {
@@ -456,9 +474,21 @@ export default function App() {
     refresh();
   }
 
-  async function renameCategory(c) {
-    const n = prompt("Nuevo nombre", c.name);
-    if (!n) return;
+  function renameCategory(c) {
+    setPromptValue(c.name);
+    setPromptError("");
+    setPromptCat(c);
+  }
+  async function saveRename(e) {
+    e.preventDefault();
+    const n = promptValue.trim();
+    if (!n) {
+      setPromptError("Agrega un nombre");
+      promptRef.current?.querySelector("input")?.focus();
+      return;
+    }
+    const c = promptCat;
+    promptRef.current?.close();
     try {
       await api(`/categories/${c.id}`, { method: "PUT", body: JSON.stringify({ name: n }) });
     } catch {
@@ -467,14 +497,19 @@ export default function App() {
     api("/categories").then(setCategories).catch(() => {});
     refresh();
   }
-  async function removeCategory(c) {
-    if (!confirm(`¿Eliminar ${c.name}?`)) return;
-    try {
-      await api(`/categories/${c.id}`, { method: "DELETE" });
-    } catch {
-      return;
-    }
-    api("/categories").then(setCategories).catch(() => {});
+  function removeCategory(c) {
+    setAsk({
+      message: `¿Eliminar la categoría “${c.name}”?`,
+      confirmLabel: "Eliminar",
+      onConfirm: async () => {
+        try {
+          await api(`/categories/${c.id}`, { method: "DELETE" });
+        } catch {
+          return;
+        }
+        api("/categories").then(setCategories).catch(() => {});
+      },
+    });
   }
   async function addCategory(e) {
     e.preventDefault();
@@ -522,8 +557,15 @@ export default function App() {
       setBusy("");
     }
   }
-  async function restoreBackup(file) {
-    if (!file || !confirm("Esto reemplazará todos los datos actuales. ¿Continuar?")) return;
+  function restoreBackup(file) {
+    if (!file) return;
+    setAsk({
+      message: "Esto reemplazará todos los datos actuales. ¿Continuar?",
+      confirmLabel: "Restaurar",
+      onConfirm: () => doRestore(file),
+    });
+  }
+  async function doRestore(file) {
     try {
       const data = JSON.parse(await file.text());
       const r = await fetch(`${API}/backup/restore`, {
@@ -747,7 +789,7 @@ export default function App() {
                 <button className="btn btn--edit-recurring" aria-label="Editar recurrente" onClick={() => setEdit({ type: "recurring", item: x })}>
                   <IconEdit />
                 </button>
-                <button className="btn btn--delete-recurring" aria-label="Eliminar recurrente" onClick={() => deleteRecurring(x.id)}>
+                <button className="btn btn--delete-recurring" aria-label="Eliminar recurrente" onClick={() => deleteRecurring(x)}>
                   <IconX />
                 </button>
               </li>
@@ -1073,6 +1115,70 @@ export default function App() {
             </li>
           ))}
         </ul>
+      </dialog>
+
+      {/* ---------- diálogo de confirmación (en la app, no del navegador) ---------- */}
+      <dialog id="confirmDialog" className="modal" ref={askRef} onClose={() => setAsk(null)}>
+        {ask && (
+          <>
+            <div className="modal-header">
+              <h2>Confirmar</h2>
+              <button type="button" className="btn btn--delete" aria-label="Cerrar" onClick={() => askRef.current?.close()}>
+                <IconX />
+              </button>
+            </div>
+            <p className="modal-message">{ask.message}</p>
+            <div className="modal-actions">
+              <button type="button" className="btn btn--ghost" onClick={() => askRef.current?.close()}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={async () => {
+                  const fn = ask.onConfirm;
+                  askRef.current?.close();
+                  await fn?.();
+                }}
+              >
+                {ask.confirmLabel}
+              </button>
+            </div>
+          </>
+        )}
+      </dialog>
+
+      {/* ---------- diálogo renombrar categoría ---------- */}
+      <dialog id="renameDialog" className="modal" ref={promptRef} onClose={() => setPromptCat(null)}>
+        <form id="renameForm" method="dialog" noValidate onSubmit={saveRename}>
+          <div className="modal-header">
+            <h2>Renombrar categoría</h2>
+            <button type="button" className="btn btn--delete" aria-label="Cerrar" onClick={() => promptRef.current?.close()}>
+              <IconX />
+            </button>
+          </div>
+          <div className="field">
+            <label htmlFor="renameCategoryInput">Nuevo nombre</label>
+            <input
+              id="renameCategoryInput"
+              name="renameCategory"
+              type="text"
+              value={promptValue}
+              aria-invalid={!!promptError}
+              aria-describedby={promptError ? "renameError" : undefined}
+              onChange={(e) => { setPromptValue(e.target.value); if (promptError) setPromptError(""); }}
+            />
+            {promptError && <p className="field-error" id="renameError" role="alert">{promptError}</p>}
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn btn--ghost" onClick={() => promptRef.current?.close()}>
+              Cancelar
+            </button>
+            <button type="submit" className="btn btn--primary">
+              Guardar
+            </button>
+          </div>
+        </form>
       </dialog>
     </>
   );

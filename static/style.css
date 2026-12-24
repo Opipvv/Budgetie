@@ -745,11 +745,11 @@ main.shell {
   padding: var(--space-3) 0 var(--space-4);
 }
 
-/* focus notorio en inputs: outline en acento + sombra externa con token */
+/* focus metálico en inputs: outline plateado + sombra externa/inset con tokens */
 input:focus {
-  outline: 3px solid var(--color-accent);
+  outline: 3px solid var(--color-surface);
   outline-offset: 3px;
-  box-shadow: 0 0 0 1px var(--color-accent), inset 0 0 10px var(--color-shadow);
+  box-shadow: 0 0 0 1px var(--color-surface), inset 0 0 10px var(--color-shadow);
 }
 
 /* lista sin filas: sin caja fantasma ni margen huérfano */

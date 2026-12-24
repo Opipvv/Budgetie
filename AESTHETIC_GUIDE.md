@@ -80,6 +80,9 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 ### Estados deshabilitados
 - Tres canales: relleno, tinta (muted) y cursor `not-allowed`; nunca opacidad sola.
 
+### Carga inicial
+- Mientras llega el primer lote de datos (`ready=false`) no se muestran vacíos falsos: los mensajes «Nada registrado…» esperan a `ready`, y el total del header y las cifras del resumen muestran `—`. `main` lleva `aria-busy` hasta el primer lote. Sin skeleton con spinner (la API local responde casi instantáneo; el gate evita el flash mentiroso sin parpadear).
+
 ### Filas de resumen (recibo)
 - Un bloque con borde hairline; cada fila: etiqueta a la izquierda, cifra a la derecha (`tabular-nums`), hairline entre filas.
 - Fila "Total gastado" con la cifra grande (1.75rem); el resto de las cifras a 14px.

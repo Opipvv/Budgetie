@@ -59,7 +59,7 @@ const IconX = () => (
 );
 
 /* ---------- gráficos canvas ---------- */
-function Donut({ summary, month }) {
+function Donut({ summary, month, ready }) {
   const canvasRef = useRef(null);
   const cats = summary?.categories || [];
   useEffect(() => {
@@ -89,7 +89,7 @@ function Donut({ summary, month }) {
       <div className="chart-wrap" role="region" aria-label="Gastos por categoría del mes">
         <canvas id="pieChart" ref={canvasRef} width="280" height="280" hidden={!cats.length} role="img" aria-label="Gastos por categoría del mes" />
       </div>
-      <div id="chartEmpty" className="empty" hidden={!!cats.length}>
+      <div id="chartEmpty" className="empty" hidden={!ready || cats.length > 0}>
         {cats.length ? "" : `Nada registrado en ${monthName(month)}.`}
       </div>
       <div id="categoryList" className="category-list">
@@ -227,6 +227,7 @@ export default function App() {
   const [expPM, setExpPM] = useState("debito");
   const [paying, setPaying] = useState([]);
   const [busy, setBusy] = useState("");
+  const [ready, setReady] = useState(false); // primer cargamento: sin vacios falsos ni $0 de mentira
 
   const toastTimer = useRef();
   const amountRef = useRef();
@@ -278,11 +279,14 @@ export default function App() {
 
   // datos del mes (mes nuevo o refresh tras una mutación)
   useEffect(() => {
-    api(`/expenses?month=${currentMonth}`).then(setExpenses).catch(() => {});
-    api(`/summary?month=${currentMonth}`).then(setSummary).catch(() => {});
-    api(`/budgets?month=${currentMonth}`).then(setBudgets).catch(() => {});
-    api(`/trend?months=6&month=${currentMonth}`).then(setTrend).catch(() => {});
-    api(`/recurring?month=${currentMonth}`).then(setRecurring).catch(() => {});
+    const reqs = [
+      api(`/expenses?month=${currentMonth}`).then(setExpenses).catch(() => {}),
+      api(`/summary?month=${currentMonth}`).then(setSummary).catch(() => {}),
+      api(`/budgets?month=${currentMonth}`).then(setBudgets).catch(() => {}),
+      api(`/trend?months=6&month=${currentMonth}`).then(setTrend).catch(() => {}),
+      api(`/recurring?month=${currentMonth}`).then(setRecurring).catch(() => {}),
+    ];
+    Promise.allSettled(reqs).then(() => setReady(true));
   }, [currentMonth, reloadKey]);
 
   // foco al abrir la pestaña Agregar
@@ -561,7 +565,7 @@ export default function App() {
           </div>
           <div className="total">
             <span className="total-label">Total del mes</span>
-            <span className="total-amount" id="totalAmount" aria-live="polite">{fmtCLP(total)}</span>
+            <span className="total-amount" id="totalAmount" aria-live="polite">{ready ? fmtCLP(total) : "—"}</span>
           </div>
         </div>
       </header>
@@ -581,13 +585,13 @@ export default function App() {
         ))}
       </nav>
 
-      <main className="shell">
+      <main className="shell" aria-busy={!ready}>
         {/* ---------- Desglose ---------- */}
         <section id="panel-desglose" className={panelCls("desglose")} aria-labelledby="tab-desglose">
           <h2 className="panel-title">División por categoría</h2>
-          <Donut summary={summary} month={currentMonth} />
+          <Donut summary={summary} month={currentMonth} ready={ready} />
           <h3 className="panel-title section-subtitle">Presupuesto</h3>
-          <div id="budgetEmpty" className="empty" hidden={budgets.items.length > 0}>
+          <div id="budgetEmpty" className="empty" hidden={!ready || budgets.items.length > 0}>
             Sin presupuestos definidos este mes.
           </div>
           <div id="budgetList" className="budget-list">
@@ -664,7 +668,7 @@ export default function App() {
               Agregar recurrente
             </button>
           </form>
-          <div id="recurringEmpty" className="empty" hidden={recurring.length > 0}>
+          <div id="recurringEmpty" className="empty" hidden={!ready || recurring.length > 0}>
             No hay gastos recurrentes este mes.
           </div>
           <ul id="recurringList" className="recurring-list">
@@ -754,20 +758,20 @@ export default function App() {
               <div className="stat-card stat-card--primary">
                 <span className="stat-label">Total gastado</span>
                 <span className="stat-figure" id="statTotal">
-                  <span className="stat-number">${fmtCLPNumber(total)}</span> <span className="stat-unit">CLP</span>
+                  <span className="stat-number">{ready ? `$${fmtCLPNumber(total)}` : "—"}</span> <span className="stat-unit">CLP</span>
                 </span>
               </div>
               <div className="stat-card">
                 <span className="stat-label">Cantidad de gastos</span>
-                <span className="stat-figure" id="statCount">{expenses.length}</span>
+                <span className="stat-figure" id="statCount">{ready ? expenses.length : "—"}</span>
               </div>
               <div className="stat-card">
                 <span className="stat-label">Débito</span>
-                <span className="stat-figure" id="statDebit">{fmtCLP(summary?.by_payment_method?.debito)}</span>
+                <span className="stat-figure" id="statDebit">{ready ? fmtCLP(summary?.by_payment_method?.debito) : "—"}</span>
               </div>
               <div className="stat-card">
                 <span className="stat-label">Crédito</span>
-                <span className="stat-figure" id="statCredit">{fmtCLP(summary?.by_payment_method?.credito)}</span>
+                <span className="stat-figure" id="statCredit">{ready ? fmtCLP(summary?.by_payment_method?.credito) : "—"}</span>
               </div>
             </div>
           </MetalFx>
@@ -810,7 +814,7 @@ export default function App() {
               }}
             />
           </div>
-          <div id="totalEmpty" className="empty" hidden={expenses.length > 0}>
+          <div id="totalEmpty" className="empty" hidden={!ready || expenses.length > 0}>
             {expenses.length ? "" : `Nada registrado en ${monthName(currentMonth)}.`}
           </div>
           <h3 className="panel-title section-subtitle" id="movementsTitle" hidden={!expenses.length}>

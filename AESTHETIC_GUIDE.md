@@ -92,6 +92,10 @@ Este archivo mantiene la dirección visual de la app. Cualquier cambio futuro en
 - Sin coincidencias: mensaje con pista («Prueba con otra nota o categoría»), nunca un vacío mudo.
 - `Copiar resumen del mes` (text-action bajo la comparación del header): copia al portapapeles total, gastos, débito, crédito y comparación vs mes anterior; toast de confirmación o de error si no hay portapapeles.
 
+### Proyección y libre (Total)
+- Fila «Libre en presupuestos» dentro del bloque de resumen, solo si hay presupuestos con monto > 0: suma de (presupuesto − gastado) sobre las categorías presupuestadas; puede ser negativa si hay excesos.
+- Línea «Proyección al cierre» bajo la comparación del mes, solo en el mes en curso: ritmo diario (total ÷ días transcurridos) × días del mes + recurrentes pendientes de pago. En meses pasados se oculta (el cierre ya es el total real). La copia del resumen incluye la proyección cuando aplica.
+
 ### Gráfico de anillo (donut)
 - Anillo de 16px sobre canvas de 240px: una rebanada con acento, el resto en neutro `#566074`, separadas por un hueco angular; centro vacío (el total vive solo en el header).
 - Leyenda: punto de color igual a la rebanada, categoría y método de pago; a la derecha, monto y porcentaje apilados.

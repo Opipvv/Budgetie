@@ -557,12 +557,29 @@ export default function App() {
   const visibleExpenses =
     movSort === "monto" ? [...filteredExpenses].sort((a, b) => b.amount - a.amount) : filteredExpenses;
 
+  // cereza: ¿cuánto queda libre y cómo cierra el mes al ritmo actual? (solo datos ya cargados)
+  const isCurrentMonth = currentMonth === localYearMonth();
+  const [curY, curM] = currentMonth.split("-").map(Number);
+  const daysInMonth = new Date(curY, curM, 0).getDate();
+  const elapsedDays = Math.min(new Date().getDate(), daysInMonth);
+  const pendingRecurring = recurring
+    .filter((r) => !r.paid && !r.covered_other_month)
+    .reduce((s, r) => s + r.amount, 0);
+  const dailyPace = Math.round(total / Math.max(1, elapsedDays));
+  const projected = Math.round(dailyPace * daysInMonth) + pendingRecurring;
+  const budgetItems = budgets.items.filter((it) => it.amount > 0);
+  const freeBudget = budgetItems.reduce((s, it) => s + (it.amount - it.spent), 0);
+
   async function copySummary() {
     const lines = [
       `Gastos ${monthName(currentMonth)}: ${fmtCLP(total)} en ${expenses.length} ${expenses.length === 1 ? "gasto" : "gastos"}`,
       `Débito: ${fmtCLP(summary?.by_payment_method?.debito)}`,
       `Crédito: ${fmtCLP(summary?.by_payment_method?.credito)}`,
     ];
+    if (isCurrentMonth && ready)
+      lines.push(
+        `Proyección al cierre: ${fmtCLP(projected)} (ritmo ${fmtCLP(dailyPace)}/día${pendingRecurring ? `, recurrentes pendientes ${fmtCLP(pendingRecurring)}` : ""})`
+      );
     if (prev?.total)
       lines.push(`Vs ${prev.month}: ${prev.diff >= 0 ? "+" : ""}${fmtCLP(prev.diff)} (${prev.pct >= 0 ? "+" : ""}${Math.round(prev.pct * 100)}%)`);
     try {
@@ -800,12 +817,21 @@ export default function App() {
                 <span className="stat-label">Crédito</span>
                 <span className="stat-figure" id="statCredit">{ready ? fmtCLP(summary?.by_payment_method?.credito) : "—"}</span>
               </div>
+              {ready && budgetItems.length > 0 && (
+                <div className="stat-card">
+                  <span className="stat-label">Libre en presupuestos</span>
+                  <span className="stat-figure" id="statFree">{fmtCLP(freeBudget)}</span>
+                </div>
+              )}
             </div>
           </MetalFx>
           <p id="monthComparison" className="comparison" hidden={!prev?.total}>
             {prev?.total
               ? `${prev.diff >= 0 ? "+" : ""}${fmtCLP(prev.diff)} · ${prev.pct >= 0 ? "+" : ""}${Math.round(prev.pct * 100)}% vs ${prev.month}`
               : ""}
+          </p>
+          <p id="monthProjection" className="comparison" hidden={!ready || !isCurrentMonth}>
+            {`Proyección al cierre: ${fmtCLP(projected)} · ritmo ${fmtCLP(dailyPace)}/día · quedan ${daysInMonth - elapsedDays} días${pendingRecurring ? ` · recurrentes pendientes ${fmtCLP(pendingRecurring)}` : ""}`}
           </p>
           <button type="button" id="copySummary" className="text-action" onClick={copySummary}>
             Copiar resumen del mes
